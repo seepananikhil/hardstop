@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HardStop — Quick Scalp Widget</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --surface: #111827;
+      --surface-alt: #0d1320;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --green: #10b981;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+      font-size: 13px;
+    }
+    .widget {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 420px;
+      margin: 0 auto;
+    }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--surface-alt); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
+    .seg button {
+      border: none; background: transparent; color: var(--muted); padding: 6px 10px;
+      border-radius: 6px; font-weight: 700; font-size: 12px; cursor: pointer;
+    }
+    .seg button.active { background: var(--accent); color: #fff; }
+    select, input {
+      background: var(--surface-alt); border: 1px solid var(--border); color: var(--text);
+      border-radius: 7px; padding: 6px 8px; font-size: 12px; width: 100%;
+    }
+    .stepper { display: flex; align-items: center; gap: 4px; }
+    .stepper button {
+      width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--surface-alt); color: var(--text); font-weight: 700; cursor: pointer;
+    }
+    .stepper input { text-align: center; font-weight: 700; }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn-ce { background: var(--green); color: #fff; border: none; border-radius: 8px; padding: 10px; font-weight: 700; cursor: pointer; }
+    .btn-pe { background: var(--red); color: #fff; border: none; border-radius: 8px; padding: 10px; font-weight: 700; cursor: pointer; }
+    .pos-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      padding: 6px 8px; background: var(--surface-alt); border: 1px solid var(--border);
+      border-radius: 7px; font-size: 11px;
+    }
+    .btn-exit {
+      background: rgba(239,68,68,0.18); color: var(--red); border: 1px solid rgba(239,68,68,0.4);
+      border-radius: 5px; padding: 3px 8px; font-weight: 700; cursor: pointer; font-size: 11px;
+    }
+    .msg { font-size: 11px; min-height: 15px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="widget">
+    <div class="row">
+      <strong>🛡️ HardStop Scalp</strong>
+      <span id="w-mtm" class="mono" style="font-weight:700;">MTM: ₹0</span>
+      <span id="w-trades" class="mono" style="font-size:11px; color:var(--muted);">0/3</span>
+    </div>
+
+    <div class="seg">
+      <button id="w-nifty" type="button" class="active" onclick="setIdx('NIFTY')">NIFTY</button>
+      <button id="w-sensex" type="button" onclick="setIdx('SENSEX')">SENSEX</button>
+    </div>
+
+    <div class="row">
+      <div style="flex:1.2;">
+        <select id="w-expiry"></select>
+      </div>
+      <div class="stepper" style="flex:1.3;">
+        <button type="button" onclick="stepStrike(-1)">-</button>
+        <input id="w-strike" class="mono" type="number" value="25250" />
+        <button type="button" onclick="stepStrike(1)">+</button>
+      </div>
+      <div class="stepper" style="flex:0.8;">
+        <button type="button" onclick="stepLots(-1)">-</button>
+        <input id="w-lots" class="mono" type="number" min="1" value="1" />
+        <button type="button" onclick="stepLots(1)">+</button>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="btn-ce" onclick="scalp('CE')">🟢 BUY CE</button>
+      <button type="button" class="btn-pe" onclick="scalp('PE')">🔴 BUY PE</button>
+    </div>
+
+    <div id="w-msg" class="msg"></div>
+    <div id="w-positions" style="display:flex; flex-direction:column; gap:5px;"></div>
+  </div>
+
+  <script>
+    let idx = "NIFTY";
+    let maxLots = 1;
+
+    function nextExpiries(sym) {
+      const targetDay = sym === "SENSEX" ? 4 : 2;
+      const now = new Date();
+      const ist = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + 19800000);
+      const pastClose = ist.getHours() > 15 || (ist.getHours() === 15 && ist.getMinutes() >= 30);
+      const list = [];
+      for (let i = 0; i < 4; i++) {
+        const d = new Date(ist);
+        const diff = ((targetDay - d.getDay() + 7) % 7) + i * 7;
+        d.setDate(d.getDate() + (diff === 0 && pastClose ? 7 : diff));
+        list.push(d.toISOString().slice(0, 10));
+      }
+      return list;
+    }
+
+    function setIdx(sym) {
+      idx = sym;
+      document.getElementById("w-nifty").classList.toggle("active", sym === "NIFTY");
+      document.getElementById("w-sensex").classList.toggle("active", sym === "SENSEX");
+      document.getElementById("w-strike").value = sym === "SENSEX" ? 82000 : 25250;
+      const sel = document.getElementById("w-expiry");
+      sel.innerHTML = nextExpiries(sym).map((e) => `<option value="${e}">${e}</option>`).join("");
+    }
+
+    function stepStrike(dir) {
+      const step = idx === "SENSEX" ? 100 : 50;
+      const el = document.getElementById("w-strike");
+      el.value = Number(el.value || 0) + dir * step;
+    }
+
+    function stepLots(dir) {
+      const el = document.getElementById("w-lots");
+      el.value = Math.max(1, Math.min(maxLots, Number(el.value || 1) + dir));
+    }
+
+    async function scalp(opt) {
+      const msg = document.getElementById("w-msg");
+      msg.style.color = "var(--muted)";
+      msg.textContent = `Sending BUY ${opt}...`;
+      const res = await fetch("/api/trade/quick-scalp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          index: idx,
+          expiry: document.getElementById("w-expiry").value,
+          strike: Number(document.getElementById("w-strike").value),
+          option_type: opt,
+          lots: Number(document.getElementById("w-lots").value),
+          side: "BUY",
+        }),
+      });
+      const b = await res.json();
+      msg.style.color = res.ok ? "var(--green)" : "var(--red)";
+      msg.textContent = res.ok ? `Placed ${b.symbol} (${b.quantity})` : b.detail;
+      poll();
+    }
+
+    async function exitPos(sym) {
+      await fetch("/api/trade/exit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ symbol: sym }),
+      });
+      poll();
+    }
+
+    async function poll() {
+      try {
+        const res = await fetch("/api/status");
+        if (!res.ok) return;
+        const d = await res.json();
+        maxLots = d.rules.max_lots_per_trade || 1;
+        const mtm = document.getElementById("w-mtm");
+        mtm.textContent = `MTM: ₹${d.current_mtm.toFixed(0)}`;
+        mtm.style.color = d.current_mtm >= 0 ? "var(--green)" : "var(--red)";
+        document.getElementById("w-trades").textContent = `${d.trades_used}/${d.rules.max_trades_per_day}`;
+        document.getElementById("w-positions").innerHTML = (d.positions || []).map((p) => `
+          <div class="pos-item">
+            <span class="mono"><strong>${p.symbol}</strong> (${p.num_lots}L)</span>
+            <span class="mono" style="color:${p.unrealized_pnl >= 0 ? "var(--green)" : "var(--red)"}">₹${p.unrealized_pnl.toFixed(0)}</span>
+            <button class="btn-exit" onclick="exitPos('${p.symbol}')">Exit</button>
+          </div>
+        `).join("");
+      } catch (e) {}
+    }
+
+    setIdx("NIFTY");
+    poll();
+    setInterval(poll, 1500);
+  </script>
+</body>
+</html>

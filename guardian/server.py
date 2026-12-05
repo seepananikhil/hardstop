@@ -6,6 +6,7 @@ import os
 import sys
 import webbrowser
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
@@ -75,6 +76,32 @@ class TradeOrderRequest(BaseModel):
 
 class ExitPositionRequest(BaseModel):
     symbol: str
+
+
+class QuickScalpRequest(BaseModel):
+    index: str = "NIFTY"  # NIFTY or SENSEX
+    expiry: str = ""  # YYYY-MM-DD
+    strike: int
+    option_type: str  # CE or PE
+    lots: int = 1
+    side: str = "BUY"  # BUY or SELL
+
+
+def _build_kotak_option_symbol(index: str, expiry_yyyy_mm_dd: str, strike: int, opt_type: str) -> tuple[str, str, int]:
+    """Build Kotak Neo weekly option symbol, exchange, and default lot size."""
+    idx = index.strip().upper()
+    is_sx = idx == "SENSEX"
+    exchange = "bse_fo" if is_sx else "nse_fo"
+    lot_size = 20 if is_sx else 75
+
+    # Format: NIFTY26D0924500CE (YY + 1-9/O/N/D + DD)
+    dt = datetime.strptime(expiry_yyyy_mm_dd, "%Y-%m-%d")
+    yy = dt.strftime("%y")
+    m_map = {10: "O", 11: "N", 12: "D"}
+    m_code = m_map.get(dt.month, str(dt.month))
+    dd = dt.strftime("%d")
+    sym = f"{idx}{yy}{m_code}{dd}{int(strike)}{opt_type.strip().upper()}"
+    return sym, exchange, lot_size
 
 
 def _compute_auto_sized_rules(balance: float, current_rules: RiskRules) -> RiskRules:
@@ -283,6 +310,13 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="app.js not found")
         return FileResponse(str(js_file), media_type="application/javascript", headers={"Cache-Control": "no-store"})
 
+    @app.get("/widget")
+    async def serve_widget():
+        widget_file = UI_DIR / "widget.html"
+        if not widget_file.exists():
+            raise HTTPException(status_code=404, detail="widget.html not found")
+        return FileResponse(str(widget_file), headers={"Cache-Control": "no-store"})
+
     @app.get("/api/status")
     async def get_status():
         return await rt.build_status_payload()
@@ -452,6 +486,48 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
             rt.enforcer.enforcer_order_ids.add(res.order_id)
         await rt.monitor.evaluate_once()
         return {"success": res.success, "order_id": res.order_id, "message": res.message}
+
+    @app.post("/api/trade/quick-scalp")
+    async def quick_scalp_order(req: QuickScalpRequest):
+        """Fast 1-click NIFTY/SENSEX CE/PE scalp order with HardStop guardrail enforcement."""
+        if not rt.broker.is_connected():
+            raise HTTPException(status_code=400, detail="Broker not connected.")
+
+        snap = rt.state_lock.get_snapshot()
+        if snap.state == GuardianState.BREACHED_LOCKED:
+            raise HTTPException(status_code=403, detail="Account is BREACHED_LOCKED until 08:00 IST tomorrow.")
+
+        mtm = rt.monitor.last_mtm
+        remaining_risk = max(0.0, snap.rules.daily_loss_limit + mtm)
+        if remaining_risk <= 0:
+            raise HTTPException(status_code=403, detail="Daily loss limit exhausted.")
+
+        if snap.trades_used >= snap.rules.max_trades_per_day:
+            raise HTTPException(status_code=403, detail=f"Max trades per day ({snap.rules.max_trades_per_day}) reached.")
+
+        if req.lots > snap.rules.max_lots_per_trade:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Order size ({req.lots} lots) exceeds Max Lots/Trade ({snap.rules.max_lots_per_trade}).",
+            )
+
+        symbol, exchange, lot_size = _build_kotak_option_symbol(
+            req.index, req.expiry, req.strike, req.option_type
+        )
+        qty = req.lots * lot_size
+        res = await rt.broker.place_order(
+            symbol=symbol,
+            side=req.side,
+            quantity=qty,
+            order_type="MARKET",
+            exchange=exchange,
+            product="NRML",
+        )
+        if not res.success:
+            raise HTTPException(status_code=400, detail=res.message or "Order rejected by broker.")
+
+        await rt.monitor.evaluate_once()
+        return {"success": True, "symbol": symbol, "quantity": qty, "order_id": res.order_id}
 
     # --- External Trading Engine Hooks ---
     @app.get("/api/engine/pre-trade-check")

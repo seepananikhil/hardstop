@@ -375,6 +375,7 @@
       <div class="topbar-right">
         <span id="broker-pill" class="pill warn"><span class="dot"></span><span>Broker: Disconnected</span></span>
         <span id="state-pill" class="pill warn" title="Daily rules status"><span class="dot"></span><span>SETUP</span></span>
+        <button type="button" class="btn btn-sec" onclick="window.open('/widget', 'HardStopWidget', 'width=440,height=380')">🧩 Scalp Widget</button>
         <button type="button" class="btn btn-sec" onclick="openDrawer('rules')">⚙️ Rules &amp; Broker</button>
         <button id="theme-toggle" type="button" class="btn btn-sec" onclick="toggleTheme()">☀️ Light</button>
       </div>
@@ -427,6 +428,26 @@
             <span id="pos-count" class="pill">0 open</span>
             <button type="button" class="btn btn-primary" style="padding:4px 10px; font-size:0.74rem;" onclick="openTradeModal()">⚡ Buy / Sell</button>
           </div>
+        </div>
+        <!-- Lightweight 1-Row Quick Scalp Bar -->
+        <div style="display:flex; align-items:center; gap:8px; padding:8px 14px; border-bottom:1px solid var(--border); background:var(--surface-alt); flex-wrap:wrap;">
+          <select id="qs_index" style="background:var(--input-bg); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:5px 8px; font-size:0.76rem; font-weight:700;" onchange="initQuickScalp()">
+            <option value="NIFTY">NIFTY</option>
+            <option value="SENSEX">SENSEX</option>
+          </select>
+          <select id="qs_expiry" style="background:var(--input-bg); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:5px 8px; font-size:0.76rem;"></select>
+          <div style="display:flex; align-items:center; gap:3px;">
+            <button type="button" class="btn btn-sec" style="padding:4px 8px; font-size:0.74rem;" onclick="stepQsStrike(-1)">-</button>
+            <input id="qs_strike" class="mono" type="number" value="25250" style="width:76px; background:var(--input-bg); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:5px 6px; font-size:0.76rem; text-align:center;" />
+            <button type="button" class="btn btn-sec" style="padding:4px 8px; font-size:0.74rem;" onclick="stepQsStrike(1)">+</button>
+          </div>
+          <div style="display:flex; align-items:center; gap:3px;">
+            <span style="font-size:0.72rem; color:var(--muted);">Lots</span>
+            <input id="qs_lots" class="mono" type="number" min="1" value="1" style="width:46px; background:var(--input-bg); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:5px 6px; font-size:0.76rem; text-align:center;" />
+          </div>
+          <button type="button" class="btn" style="padding:5px 11px; font-size:0.75rem; background:var(--green); color:#fff;" onclick="submitQuickScalp('CE')">🟢 BUY CE</button>
+          <button type="button" class="btn" style="padding:5px 11px; font-size:0.75rem; background:var(--red); color:#fff;" onclick="submitQuickScalp('PE')">🔴 BUY PE</button>
+          <span id="qs_msg" style="font-size:0.74rem; color:var(--muted);"></span>
         </div>
         <div id="positions-container" class="panel-body">
           <div class="empty-state">
@@ -616,6 +637,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=12"></script>
+  <script src="/app.js?v=13"></script>
 </body>
 </html>

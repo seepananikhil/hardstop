@@ -212,32 +212,41 @@ function applyStatus(data) {
 
 async function connectBroker() {
   const msg = document.getElementById("conn-msg");
+  msg.style.color = "var(--muted)";
   msg.textContent = "Connecting to Kotak Neo...";
-  const payload = {
-    broker: "kotak_neo",
-    consumer_key: document.getElementById("consumer_key").value,
-    mobile: document.getElementById("kotak_mobile").value,
-    ucc: document.getElementById("kotak_ucc").value,
-    mpin: document.getElementById("kotak_mpin").value,
-    totp: document.getElementById("kotak_totp").value,
-  };
-  const res = await fetch("/api/broker/connect", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const body = await res.json();
-  if (res.ok) {
-    msg.textContent = "Connected to Kotak Neo!";
-    await fetchStatus();
-    setTimeout(closeDrawer, 450);
-  } else {
-    msg.textContent = `Error: ${body.detail}`;
+  try {
+    const payload = {
+      broker: "kotak_neo",
+      consumer_key: document.getElementById("consumer_key").value,
+      mobile: document.getElementById("kotak_mobile").value,
+      ucc: document.getElementById("kotak_ucc").value,
+      mpin: document.getElementById("kotak_mpin").value,
+      totp: document.getElementById("kotak_totp").value,
+    };
+    const res = await fetch("/api/broker/connect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = await res.json();
+    if (res.ok) {
+      msg.style.color = "var(--green)";
+      msg.textContent = "Connected to Kotak Neo!";
+      await fetchStatus();
+      setTimeout(closeDrawer, 450);
+    } else {
+      msg.style.color = "var(--red)";
+      msg.textContent = `Error: ${body.detail || "Connection failed"}`;
+    }
+  } catch (err) {
+    msg.style.color = "var(--red)";
+    msg.textContent = `Error: ${err.message}`;
   }
 }
 
 async function sendTestPing() {
-  const msg = document.getElementById("conn-msg");
+  const msg = document.getElementById("tg-msg") || document.getElementById("conn-msg");
+  msg.style.color = "var(--muted)";
   msg.textContent = "Sending Telegram ping...";
   const res = await fetch("/api/telegram/test", {
     method: "POST",
@@ -248,6 +257,7 @@ async function sendTestPing() {
     }),
   });
   const body = await res.json();
+  msg.style.color = res.ok ? "var(--green)" : "var(--red)";
   msg.textContent = res.ok ? "Telegram test ping sent!" : `Error: ${body.detail}`;
 }
 

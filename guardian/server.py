@@ -192,14 +192,14 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
         index = UI_DIR / "index.html"
         if not index.exists():
             return {"service": "HardStop Risk Guardian", "status": "running"}
-        return FileResponse(str(index))
+        return FileResponse(str(index), headers={"Cache-Control": "no-store"})
 
     @app.get("/app.js")
     async def serve_app_js():
         js_file = UI_DIR / "app.js"
         if not js_file.exists():
             raise HTTPException(status_code=404, detail="app.js not found")
-        return FileResponse(str(js_file), media_type="application/javascript")
+        return FileResponse(str(js_file), media_type="application/javascript", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/status")
     async def get_status():
@@ -217,7 +217,8 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
 
         ok = await adapter.connect(req.model_dump())
         if not ok:
-            raise HTTPException(status_code=401, detail="Broker authentication failed. Check tokens.")
+            detail = getattr(adapter, "last_error", "") or "Broker authentication failed. Check credentials."
+            raise HTTPException(status_code=401, detail=detail)
 
         await rt.broker.disconnect()
         rt.broker = adapter

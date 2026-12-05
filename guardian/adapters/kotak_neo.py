@@ -35,6 +35,7 @@ class KotakNeoAdapter(BrokerAdapter):
         self.sid: str = ""
         self.ws_url: str = "wss://mlhsm.kotaksecurities.com"
         self._connected: bool = False
+        self.last_error: str = ""
         self._client: Optional[httpx.AsyncClient] = None
         self._ws_task: Optional[asyncio.Task] = None
 
@@ -69,8 +70,9 @@ class KotakNeoAdapter(BrokerAdapter):
             self._client = httpx.AsyncClient(base_url=self.base_url, timeout=6.0)
 
         auth_header = f"Bearer {self.access_token}" if self.access_token else self.consumer_key
+        self.last_error = ""
 
-        # Kotak Neo TOTP + MPIN login flow (uses consumer_key or access_token)
+        # Kotak Neo TOTP + MPIN login flow (mis.kotaksecurities.com)
         if not self.session_token and (mobile or ucc) and mpin and totp and auth_header:
             try:
                 totp_payload = {"totp": totp}
@@ -79,21 +81,27 @@ class KotakNeoAdapter(BrokerAdapter):
                 if ucc:
                     totp_payload["ucc"] = ucc
 
-                totp_resp = await self._client.post(
-                    "/login/1.0/tradeApiLogin",
-                    headers={
-                        "Authorization": auth_header,
-                        "neo-fin-key": "neotradeapi",
-                        "Content-Type": "application/json",
-                    },
-                    json=totp_payload,
-                )
-                if totp_resp.status_code == 200:
+                async with httpx.AsyncClient(timeout=8.0) as auth_client:
+                    totp_resp = await auth_client.post(
+                        "https://mis.kotaksecurities.com/login/1.0/tradeApiLogin",
+                        headers={
+                            "Authorization": auth_header,
+                            "neo-fin-key": "neotradeapi",
+                            "Content-Type": "application/json",
+                        },
+                        json=totp_payload,
+                    )
+                    if totp_resp.status_code != 200:
+                        self.last_error = f"Kotak tradeApiLogin failed ({totp_resp.status_code}): {totp_resp.text[:200]}"
+                        logger.warning(self.last_error)
+                        self._connected = False
+                        return False
+
                     data = totp_resp.json().get("data", {})
                     view_token = data.get("token", "")
                     view_sid = data.get("sid", "")
-                    val_resp = await self._client.post(
-                        "/login/1.0/tradeApiValidate",
+                    val_resp = await auth_client.post(
+                        "https://mis.kotaksecurities.com/login/1.0/tradeApiValidate",
                         headers={
                             "Authorization": auth_header,
                             "Auth": view_token,
@@ -103,14 +111,27 @@ class KotakNeoAdapter(BrokerAdapter):
                         },
                         json={"mpin": mpin},
                     )
-                    if val_resp.status_code == 200:
-                        tdata = val_resp.json().get("data", {})
-                        self.session_token = str(tdata.get("token", "")).strip()
-                        self.sid = str(tdata.get("sid", "")).strip()
+                    if val_resp.status_code != 200:
+                        self.last_error = f"Kotak tradeApiValidate failed ({val_resp.status_code}): {val_resp.text[:200]}"
+                        logger.warning(self.last_error)
+                        self._connected = False
+                        return False
+
+                    tdata = val_resp.json().get("data", {})
+                    self.session_token = str(tdata.get("token", "")).strip()
+                    self.sid = str(tdata.get("sid", "")).strip()
+                    if tdata.get("baseUrl"):
+                        self.base_url = str(tdata["baseUrl"]).rstrip("/")
+                        await self._client.aclose()
+                        self._client = httpx.AsyncClient(base_url=self.base_url, timeout=6.0)
             except Exception as exc:
-                logger.warning("Kotak Neo TOTP login error: %s", exc)
+                self.last_error = f"Kotak Neo TOTP login error: {exc}"
+                logger.warning(self.last_error)
+                self._connected = False
+                return False
 
         if not (self.session_token or self.access_token):
+            self.last_error = self.last_error or "Missing Consumer Key, Mobile/UCC, MPIN, or TOTP."
             self._connected = False
             return False
 

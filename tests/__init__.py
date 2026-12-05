@@ -1,0 +1,1 @@
+"""HardStop test suite."""

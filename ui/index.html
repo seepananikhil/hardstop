@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HardStop — Risk Guardian Cockpit</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --surface: #111827;
+      --surface-alt: #0d1320;
+      --surface-hover: #182235;
+      --input-bg: #090d16;
+      --input-disabled: #151d2e;
+      --border: #1e293b;
+      --border-strong: #334155;
+      --text: #e2e8f0;
+      --heading: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-glow: rgba(59, 130, 246, 0.25);
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --overlay: rgba(3, 7, 18, 0.72);
+    }
+    [data-theme="light"] {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --surface-hover: #f1f5f9;
+      --input-bg: #ffffff;
+      --input-disabled: #e2e8f0;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #1e293b;
+      --heading: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-glow: rgba(37, 99, 235, 0.16);
+      --green: #059669;
+      --amber: #d97706;
+      --red: #dc2626;
+      --overlay: rgba(15, 23, 42, 0.42);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100vh;
+      overflow: hidden;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      transition: background 0.2s, color 0.2s;
+    }
+    .mono { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; }
+
+    .cockpit {
+      height: 100vh;
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 12px 20px 14px;
+    }
+
+    /* Fixed 56px Top Bar */
+    .topbar {
+      height: 56px;
+      min-height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: var(--heading);
+      letter-spacing: -0.02em;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      white-space: nowrap;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .pill.live { color: var(--green); border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.1); }
+    .pill.live .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .pill.warn { color: var(--amber); border-color: rgba(245,158,11,0.35); background: rgba(245,158,11,0.1); }
+    .pill.warn .dot { background: var(--amber); }
+    .pill.danger { color: var(--red); border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.14); }
+    .pill.danger .dot { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+    button.btn {
+      padding: 7px 13px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.1s, opacity 0.15s, background 0.15s;
+      white-space: nowrap;
+    }
+    button.btn:active:not(:disabled) { transform: scale(0.98); }
+    button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-sec { background: var(--surface-alt); color: var(--text); border-color: var(--border-strong); }
+    .btn-sec:hover { background: var(--surface-hover); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-lock { background: var(--amber); color: #0b0f19; font-weight: 700; }
+
+    /* Conditional Alert Strip (0px when healthy) */
+    .alert-strip {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+    .alert-strip.show { display: flex; }
+    .alert-strip.amber { background: rgba(245,158,11,0.10); border: 1px solid rgba(245,158,11,0.35); color: var(--amber); }
+    .alert-strip.crimson { background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.45); color: var(--red); }
+
+    /* Hero KPI Row */
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    @media (max-width: 900px) { .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 108px;
+    }
+    .kpi.clickable { cursor: pointer; transition: border-color 0.15s; }
+    .kpi.clickable:hover { border-color: var(--accent); }
+    .kpi-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase; }
+    .kpi-val { font-size: 1.55rem; font-weight: 800; color: var(--heading); margin: 4px 0; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 0.74rem; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .sub-pill {
+      padding: 2px 7px; border-radius: 5px; background: var(--surface-alt); border: 1px solid var(--border);
+      font-size: 0.72rem;
+    }
+    .green { color: var(--green) !important; }
+    .red { color: var(--red) !important; }
+    .amber { color: var(--amber) !important; }
+
+    .gauge-track {
+      width: 100%; height: 6px; border-radius: 999px; background: var(--surface-alt);
+      border: 1px solid var(--border); overflow: hidden; margin: 4px 0;
+    }
+    .gauge-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease, background 0.25s ease; }
+
+    .slot-row { display: flex; gap: 6px; margin: 4px 0; }
+    .slot-box {
+      flex: 1; height: 22px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--surface-alt); display: flex; align-items: center; justify-content: center;
+      font-size: 0.7rem; font-weight: 700; color: var(--muted);
+    }
+    .slot-box.used { background: rgba(59,130,246,0.18); border-color: var(--accent); color: var(--accent); }
+    .slot-box.maxed { background: rgba(239,68,68,0.18); border-color: var(--red); color: var(--red); }
+
+    /* Main Workspace: Fills Remaining Height, Internal Scroll Only */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 7fr 5fr;
+      gap: 14px;
+    }
+    @media (max-width: 960px) { .workspace { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .panel-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      background: var(--surface);
+    }
+    .panel-title { font-size: 0.9rem; font-weight: 700; color: var(--heading); display: flex; align-items: center; gap: 8px; }
+    .panel-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+    .panel-body::-webkit-scrollbar { width: 6px; }
+    .panel-body::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+
+    .empty-state {
+      height: 100%;
+      min-height: 180px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 0.82rem;
+      text-align: center;
+      padding: 24px;
+    }
+    .empty-state span.ico { font-size: 1.5rem; opacity: 0.7; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    thead th {
+      position: sticky; top: 0; z-index: 2;
+      background: var(--surface-alt); color: var(--muted);
+      font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border);
+    }
+    tbody td { padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    tbody tr:hover { background: var(--surface-hover); }
+
+    .sl-mini-track { width: 76px; height: 5px; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border); overflow: hidden; display: inline-block; vertical-align: middle; margin-left: 6px; }
+    .sl-mini-fill { height: 100%; border-radius: 999px; }
+
+    .audit-item {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 0.8rem;
+    }
+    .audit-item:hover { background: var(--surface-hover); }
+    .audit-time { color: var(--muted); font-size: 0.74rem; flex-shrink: 0; margin-top: 2px; }
+    .evt-tag {
+      padding: 2px 7px; border-radius: 5px; font-size: 0.68rem; font-weight: 700;
+      background: var(--surface-alt); border: 1px solid var(--border); flex-shrink: 0;
+    }
+    .evt-tag.sl { background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.35); color: var(--red); }
+    .evt-tag.lock { background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.35); color: var(--green); }
+
+    /* Slide-Over Drawer */
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: var(--overlay); backdrop-filter: blur(5px);
+      display: none; justify-content: flex-end; z-index: 100;
+    }
+    .drawer-backdrop.open { display: flex; }
+    .drawer {
+      width: 460px; max-width: 96vw; height: 100vh;
+      background: var(--surface); border-left: 1px solid var(--border-strong);
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: -20px 0 50px rgba(0,0,0,0.5);
+    }
+    .drawer-header {
+      padding: 16px 22px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+      flex-shrink: 0;
+    }
+    .drawer-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      margin: 14px 22px 0; padding: 4px; border-radius: 10px;
+      background: var(--surface-alt); border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .drawer-tab {
+      padding: 8px 10px; font-size: 0.82rem; font-weight: 600; color: var(--muted);
+      border: none; background: transparent; cursor: pointer; border-radius: 7px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .drawer-tab.active {
+      background: var(--surface-hover); color: var(--heading);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+    .drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 22px 24px; }
+    .drawer-body::-webkit-scrollbar { width: 6px; }
+    .drawer-body::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .form-group label { font-size: 0.78rem; font-weight: 500; color: var(--muted); }
+    .input-wrap { position: relative; display: flex; align-items: center; }
+    .input-prefix { position: absolute; left: 11px; color: var(--muted); font-size: 0.85rem; font-weight: 600; pointer-events: none; }
+    .form-group input {
+      background: var(--input-bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 9px 12px; color: var(--text); font-size: 0.86rem; width: 100%;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .form-group input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+    .form-group input.has-prefix { padding-left: 26px; }
+    .form-group input:disabled { opacity: 0.6; cursor: not-allowed; background: var(--input-disabled); }
+
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 0; border-top: 1px solid var(--border); font-size: 0.84rem;
+    }
+    .toggle-row small { display: block; font-size: 0.72rem; color: var(--muted); margin-top: 1px; }
+    .switch { position: relative; display: inline-block; width: 42px; height: 24px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; inset: 0; background: var(--border-strong); border-radius: 999px; transition: 0.2s; }
+    .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider:before { transform: translateX(18px); }
+    .switch input:disabled + .slider { opacity: 0.5; cursor: not-allowed; }
+
+    .broker-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+    .broker-card {
+      border: 1px solid var(--border); background: var(--surface-alt); border-radius: 10px;
+      padding: 12px 8px; min-height: 88px; justify-content: center; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      font-size: 0.78rem; color: var(--text); transition: border-color 0.15s;
+    }
+    .broker-card.active { border-color: var(--accent); background: rgba(59,130,246,0.10); font-weight: 600; box-shadow: 0 0 0 2px var(--accent-glow); }
+    .broker-card:disabled { opacity: 0.48; cursor: not-allowed; }
+    .broker-sub { font-size: 0.68rem; color: var(--muted); }
+
+    .receipt-box {
+      background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+      margin-bottom: 14px; font-size: 0.82rem;
+    }
+    .receipt-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .receipt-row:last-child { border-bottom: none; }
+    .toast { font-size: 0.8rem; color: var(--muted); margin-top: 10px; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="cockpit">
+    <!-- Fixed 56px Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span>🛡️ HardStop</span>
+        <span style="font-size:0.74rem; font-weight:500; color:var(--muted); border-left:1px solid var(--border-strong); padding-left:10px;">by Nikhil Seepana</span>
+      </div>
+      <div class="topbar-right">
+        <span id="broker-pill" class="pill warn"><span class="dot"></span><span>Broker: Disconnected</span></span>
+        <span id="state-pill" class="pill warn" title="Daily rules status"><span class="dot"></span><span>SETUP</span></span>
+        <button type="button" class="btn btn-sec" onclick="openDrawer('rules')">⚙️ Rules &amp; Broker</button>
+        <button id="theme-toggle" type="button" class="btn btn-sec" onclick="toggleTheme()">☀️ Light</button>
+      </div>
+    </header>
+
+    <!-- Conditional Alert Strip (0px when healthy) -->
+    <div id="alert-strip" class="alert-strip">
+      <span id="alert-strip-text"></span>
+      <button id="alert-strip-btn" type="button" class="btn btn-primary" style="display:none; padding:5px 11px; font-size:0.76rem;" onclick="openDrawer('broker')">Connect Now →</button>
+    </div>
+
+    <!-- Hero KPI Row -->
+    <div class="kpi-row">
+      <div class="kpi">
+        <div class="kpi-label">Live Day MTM</div>
+        <div id="kpi-mtm" class="kpi-val mono">₹0.00</div>
+        <div class="kpi-sub">
+          <span id="kpi-realized" class="sub-pill mono">Realized: ₹0</span>
+          <span id="kpi-unrealized" class="sub-pill mono">Unrealized: ₹0</span>
+        </div>
+      </div>
+
+      <div class="kpi">
+        <div class="kpi-label">Daily Loss Buffer</div>
+        <div id="kpi-buffer" class="kpi-val mono">₹3,000.00</div>
+        <div class="gauge-track"><div id="kpi-buffer-bar" class="gauge-fill" style="width:100%; background:var(--green);"></div></div>
+        <div class="kpi-sub"><span id="kpi-buffer-sub" class="mono">0% used of ₹3,000</span></div>
+      </div>
+
+      <div class="kpi">
+        <div class="kpi-label">Trades Used</div>
+        <div id="kpi-trades" class="kpi-val mono">0 / 3</div>
+        <div id="kpi-slots" class="slot-row"></div>
+        <div class="kpi-sub"><span id="kpi-trades-sub">3 remaining today</span></div>
+      </div>
+
+      <div class="kpi clickable" onclick="openDrawer('rules')" title="Click to view or configure Risk Rules">
+        <div class="kpi-label">Risk Guardrails</div>
+        <div id="kpi-triggers" class="kpi-val mono">0 Triggers</div>
+        <div class="kpi-sub"><span id="kpi-guard-sub">SL: ₹500/lot • Auto-Lock ON</span><span>⚙️</span></div>
+      </div>
+    </div>
+
+    <!-- Main Workspace (flex-1 min-h-0, internal scroll only) -->
+    <div class="workspace">
+      <section class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Live Open Positions</div>
+          <span id="pos-count" class="pill">0 open</span>
+        </div>
+        <div id="positions-container" class="panel-body">
+          <div class="empty-state">
+            <span class="ico">📊</span>
+            <strong>No Open Positions</strong>
+            <span>Live option positions and per-lot SL buffers will appear here once connected.</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Guardian Activity &amp; SL Log</div>
+          <span class="pill live"><span class="dot"></span><span>Live</span></span>
+        </div>
+        <div id="audit-feed" class="panel-body">
+          <div class="empty-state">
+            <span class="ico">🛡️</span>
+            <strong>Guardian Ready</strong>
+            <span>Rule locks, SL triggers, and enforcement events will stream here.</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Slide-Over Drawer: Rules & Broker -->
+  <div id="drawer-backdrop" class="drawer-backdrop" onclick="if(event.target===this) closeDrawer()">
+    <aside class="drawer">
+      <div class="drawer-header">
+        <strong style="font-size:1rem; color:var(--heading);">⚙️ Rules &amp; Broker Setup</strong>
+        <button type="button" class="btn btn-sec" onclick="closeDrawer()">✕</button>
+      </div>
+      <div class="drawer-tabs">
+        <button id="dtab-rules" type="button" class="drawer-tab active" onclick="switchDrawerTab('rules')">Risk Rules</button>
+        <button id="dtab-broker" type="button" class="drawer-tab" onclick="switchDrawerTab('broker')">Broker &amp; Telegram</button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- Tab 1: Risk Rules -->
+        <div id="pane-rules">
+          <div id="locked-receipt" class="receipt-box" style="display:none;">
+            <div style="font-weight:700; margin-bottom:8px; color:var(--green);">🔒 Rules Locked for Today (Read-Only)</div>
+            <div class="receipt-row"><span>SL Per Lot</span><strong id="rec-sl" class="mono">₹500</strong></div>
+            <div class="receipt-row"><span>Daily Loss Limit</span><strong id="rec-dll" class="mono">₹3,000</strong></div>
+            <div class="receipt-row"><span>Max Trades / Day</span><strong id="rec-max" class="mono">3</strong></div>
+            <div class="receipt-row"><span>Auto-Lock 09:15 IST</span><strong id="rec-auto">ON</strong></div>
+            <div class="receipt-row"><span>Block Averaging Down</span><strong id="rec-avg">ON</strong></div>
+            <div style="margin-top:8px; font-size:0.74rem; color:var(--muted);">No reset or limit increase is permitted until 08:00 IST tomorrow.</div>
+          </div>
+
+          <div id="rules-form">
+            <div class="form-group">
+              <label>SL Per Lot (Auto-scales as SL × lots)</label>
+              <div class="input-wrap">
+                <span class="input-prefix">₹</span>
+                <input id="sl_per_lot" class="has-prefix mono" type="number" min="1" step="50" value="500" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Daily Loss Limit (Global Hard Stop)</label>
+              <div class="input-wrap">
+                <span class="input-prefix">₹</span>
+                <input id="daily_loss_limit" class="has-prefix mono" type="number" min="1" step="100" value="3000" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Max Trades Per Day</label>
+              <input id="max_trades_per_day" class="mono" type="number" min="1" step="1" value="3" />
+            </div>
+            <div class="toggle-row">
+              <div><span>Auto-Lock at Market Open</span><small>Locks automatically at 09:15 IST</small></div>
+              <label class="switch"><input id="auto_lock_at_open" type="checkbox" checked /><span class="slider"></span></label>
+            </div>
+            <div class="toggle-row">
+              <div><span>Block Averaging Down</span><small>Auto-exit if adding to a losing trade</small></div>
+              <label class="switch"><input id="block_averaging_down" type="checkbox" checked /><span class="slider"></span></label>
+            </div>
+            <div id="rules-actions" style="display:flex; gap:10px; margin-top:16px;">
+              <button id="btn-save-rules" type="button" class="btn btn-primary" style="flex:1; justify-content:center;" onclick="saveRules()">Save Rules</button>
+              <button id="btn-lock-rules" type="button" class="btn btn-lock" style="flex:1; justify-content:center;" onclick="lockRules()">🔒 Lock for Today</button>
+            </div>
+          </div>
+          <div id="rules-msg" class="toast"></div>
+        </div>
+
+        <!-- Tab 2: Broker & Telegram (Kotak Neo + TOTP only) -->
+        <div id="pane-broker" style="display:none;">
+          <div class="kpi-label" style="margin-bottom:8px;">Broker Adapter</div>
+          <div style="margin-bottom:16px;">
+            <div class="broker-card active" style="flex-direction:row; justify-content:flex-start; gap:12px; padding:12px 14px; min-height:auto; cursor:default;">
+              <!-- Kotak Neo Emblem -->
+              <svg width="36" height="36" viewBox="0 0 36 36" fill="none" style="flex-shrink:0;">
+                <rect width="36" height="36" rx="9" fill="#ED1C24"/>
+                <circle cx="18" cy="18" r="11" stroke="#FFFFFF" stroke-width="2" stroke-opacity="0.25"/>
+                <path d="M11 11V25M17.5 11L11 18L17.5 25" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M20 25V11L26 25V11" stroke="#003874" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M20 25V11L26 25V11" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <div style="text-align:left;">
+                <div style="font-size:0.9rem; font-weight:700; color:var(--heading);">Kotak Neo</div>
+                <div style="font-size:0.74rem; color:var(--green); font-weight:600;">● Active Broker Adapter (TOTP + MPIN)</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group"><label>Consumer Key</label><input id="consumer_key" type="text" placeholder="Kotak Consumer Key" /></div>
+            <div class="form-group"><label>Access Token</label><input id="access_token" type="password" placeholder="OAuth Bearer Token" /></div>
+          </div>
+          <div class="form-grid">
+            <div class="form-group"><label>Mobile / UCC</label><input id="kotak_mobile" type="text" placeholder="+9198XXXXXXXX" /></div>
+            <div class="form-group"><label>MPIN</label><input id="kotak_mpin" type="password" placeholder="6-digit MPIN" /></div>
+          </div>
+          <div class="form-group">
+            <label>TOTP (6-digit Authenticator Code)</label>
+            <input id="kotak_totp" class="mono" type="text" placeholder="123456" maxlength="6" />
+          </div>
+
+          <button type="button" class="btn btn-primary" style="width:100%; justify-content:center; margin-bottom:18px;" onclick="connectBroker()">Connect Kotak Neo</button>
+
+          <div style="border-top:1px solid var(--border); padding-top:14px;">
+            <div class="kpi-label" style="margin-bottom:10px;">Telegram Alerts</div>
+            <div class="form-group"><label>Bot Token</label><input id="tg_token" type="password" placeholder="123456:ABC-DEF..." /></div>
+            <div class="form-group"><label>Chat ID</label><input id="tg_chat" class="mono" type="text" placeholder="987654321" /></div>
+            <button type="button" class="btn btn-sec" style="width:100%; justify-content:center;" onclick="sendTestPing()">Send Test Ping</button>
+          </div>
+          <div id="conn-msg" class="toast"></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

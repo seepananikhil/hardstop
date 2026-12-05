@@ -1,0 +1,295 @@
+"""Kotak Neo Trade API & WebSocket adapter implementation.
+
+Supports:
+- Session-token / OAuth2 bearer authentication (consumer_key, access_token, session_token, sid)
+- REST endpoints for positions, order book, order placement (MARKET exit), and order cancellation
+- WebSocket feed hook with automatic 1-second REST polling fallback in GuardianMonitor
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from typing import Awaitable, Callable, Optional
+
+import httpx
+import websockets
+
+from guardian.adapters.base import BrokerAdapter
+from guardian.models import Order, OrderResult, Position
+
+logger = logging.getLogger("hardstop.kotak_neo")
+
+
+class KotakNeoAdapter(BrokerAdapter):
+    """Kotak Neo API & WebSocket implementation of BrokerAdapter."""
+
+    name = "kotak_neo"
+
+    def __init__(self, base_url: str = "https://gw-napi.kotaksecurities.com") -> None:
+        self.base_url = base_url.rstrip("/")
+        self.consumer_key: str = ""
+        self.access_token: str = ""
+        self.session_token: str = ""
+        self.sid: str = ""
+        self.ws_url: str = "wss://mlhsm.kotaksecurities.com"
+        self._connected: bool = False
+        self._client: Optional[httpx.AsyncClient] = None
+        self._ws_task: Optional[asyncio.Task] = None
+
+    def _headers(self) -> dict[str, str]:
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+        if self.access_token:
+            headers["Authorization"] = f"Bearer {self.access_token}"
+        if self.session_token:
+            headers["Auth"] = self.session_token
+        if self.sid:
+            headers["Sid"] = self.sid
+        if self.consumer_key:
+            headers["neo-fin-key"] = "neotradeapi"
+        return headers
+
+    async def connect(self, credentials: dict) -> bool:
+        self.consumer_key = str(credentials.get("consumer_key", "")).strip()
+        self.access_token = str(credentials.get("access_token", "")).strip()
+        self.session_token = str(credentials.get("session_token", "")).strip()
+        self.sid = str(credentials.get("sid", "")).strip()
+        mobile = str(credentials.get("mobile", "")).strip()
+        mpin = str(credentials.get("mpin", "")).strip()
+        totp = str(credentials.get("totp", "")).strip()
+        if credentials.get("base_url"):
+            self.base_url = str(credentials["base_url"]).rstrip("/")
+
+        if self._client is None:
+            self._client = httpx.AsyncClient(base_url=self.base_url, timeout=6.0)
+
+        # Optional TOTP + MPIN login flow when session_token is not directly supplied
+        if not self.session_token and mobile and mpin and totp and self.access_token:
+            try:
+                login_resp = await self._client.post(
+                    "/login/1.0/login/v2/validate",
+                    headers={"Authorization": f"Bearer {self.access_token}", "Content-Type": "application/json"},
+                    json={"mobileNumber": mobile, "mpin": mpin},
+                )
+                if login_resp.status_code == 200:
+                    data = login_resp.json().get("data", {})
+                    view_token = data.get("token", "")
+                    view_sid = data.get("sid", "")
+                    totp_resp = await self._client.post(
+                        "/login/1.0/login/v2/session/2fa",
+                        headers={
+                            "Authorization": f"Bearer {self.access_token}",
+                            "Auth": view_token,
+                            "Sid": view_sid,
+                            "Content-Type": "application/json",
+                        },
+                        json={"totp": totp},
+                    )
+                    if totp_resp.status_code == 200:
+                        tdata = totp_resp.json().get("data", {})
+                        self.session_token = str(tdata.get("token", "")).strip()
+                        self.sid = str(tdata.get("sid", "")).strip()
+            except Exception as exc:
+                logger.warning("Kotak Neo TOTP login error: %s", exc)
+
+        if not (self.session_token or self.access_token):
+            self._connected = False
+            return False
+
+        # Verify session by fetching positions
+        try:
+            resp = await self._client.get("/Orders/2.0/quick/user/positions", headers=self._headers())
+            if resp.status_code in (200, 204):
+                self._connected = True
+                return True
+            logger.warning("Kotak Neo auth check returned status %s: %s", resp.status_code, resp.text)
+            self._connected = resp.status_code < 500 and resp.status_code not in (401, 403)
+            return self._connected
+        except Exception as exc:
+            logger.error("Kotak Neo connection error: %s", exc)
+            self._connected = False
+            return False
+
+    async def disconnect(self) -> None:
+        self._connected = False
+        if self._ws_task and not self._ws_task.done():
+            self._ws_task.cancel()
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
+
+    def is_connected(self) -> bool:
+        return self._connected
+
+    async def get_positions(self) -> list[Position]:
+        if not self._client or not self._connected:
+            return []
+        try:
+            resp = await self._client.get("/Orders/2.0/quick/user/positions", headers=self._headers())
+            if resp.status_code != 200:
+                return []
+            payload = resp.json()
+            raw_list = payload.get("data", []) if isinstance(payload, dict) else []
+            positions: list[Position] = []
+            for item in raw_list:
+                buy_qty = int(float(item.get("flBuyQty", 0) or 0))
+                sell_qty = int(float(item.get("flSellQty", 0) or 0))
+                net_qty = buy_qty - sell_qty
+                lot_size = int(float(item.get("lotSz", 1) or 1))
+                buy_amt = float(item.get("buyAmt", 0) or 0)
+                sell_amt = float(item.get("sellAmt", 0) or 0)
+                ltp = float(item.get("ltp", 0) or 0)
+                avg_price = (buy_amt / buy_qty) if net_qty > 0 and buy_qty > 0 else (
+                    (sell_amt / sell_qty) if net_qty < 0 and sell_qty > 0 else 0.0
+                )
+                realized = float(item.get("realizedPnl", 0) or 0)
+                unrealized = float(item.get("unrealizedPnl", 0) or 0)
+                if unrealized == 0.0 and net_qty != 0 and ltp > 0 and avg_price > 0:
+                    unrealized = (ltp - avg_price) * net_qty
+                positions.append(
+                    Position(
+                        symbol=str(item.get("trdSym") or item.get("sym") or ""),
+                        exchange=str(item.get("exSeg", "nse_fo")),
+                        product=str(item.get("prod", "NRML")),
+                        quantity=net_qty,
+                        lot_size=lot_size,
+                        avg_price=avg_price,
+                        ltp=ltp,
+                        unrealized_pnl=unrealized,
+                        realized_pnl=realized,
+                    )
+                )
+            return positions
+        except Exception as exc:
+            logger.warning("Kotak Neo get_positions failed: %s", exc)
+            return []
+
+    async def get_orders(self) -> list[Order]:
+        if not self._client or not self._connected:
+            return []
+        try:
+            resp = await self._client.get("/Orders/2.0/quick/user/orders", headers=self._headers())
+            if resp.status_code != 200:
+                return []
+            payload = resp.json()
+            raw_list = payload.get("data", []) if isinstance(payload, dict) else []
+            orders: list[Order] = []
+            for item in raw_list:
+                status_raw = str(item.get("ordSt", "")).upper()
+                orders.append(
+                    Order(
+                        order_id=str(item.get("nOrdNo", "")),
+                        symbol=str(item.get("trdSym", "")),
+                        side="BUY" if str(item.get("trnsTp", "B")).upper().startswith("B") else "SELL",
+                        quantity=int(float(item.get("qty", 0) or 0)),
+                        status=status_raw,
+                        order_type=str(item.get("prcTp", "MKT")),
+                        filled_qty=int(float(item.get("fldQty", 0) or 0)),
+                        price=float(item.get("avgPrc", 0) or item.get("prc", 0) or 0),
+                    )
+                )
+            return orders
+        except Exception as exc:
+            logger.warning("Kotak Neo get_orders failed: %s", exc)
+            return []
+
+    async def get_daily_mtm(self) -> float:
+        positions = await self.get_positions()
+        return sum(p.unrealized_pnl + p.realized_pnl for p in positions)
+
+    async def cancel_all_open_orders(self) -> list[str]:
+        if not self._client or not self._connected:
+            return []
+        cancelled: list[str] = []
+        for order in await self.get_orders():
+            if order.status in {"OPEN", "PENDING", "TRIGGER PENDING", "AFTER MARKET ORDER REQ RECEIVED"}:
+                try:
+                    resp = await self._client.post(
+                        "/Orders/2.0/quick/order/cancel",
+                        headers=self._headers(),
+                        data={"jData": json.dumps({"on": order.order_id, "am": "NO"})},
+                    )
+                    if resp.status_code == 200:
+                        cancelled.append(order.order_id)
+                except Exception as exc:
+                    logger.error("Failed to cancel Kotak order %s: %s", order.order_id, exc)
+        return cancelled
+
+    async def square_off_position(self, position: Position) -> OrderResult:
+        if not position.is_open:
+            return OrderResult(success=True, symbol=position.symbol, message="Already flat")
+        if not self._client or not self._connected:
+            return OrderResult(success=False, symbol=position.symbol, message="Broker not connected")
+
+        exit_side = "S" if position.quantity > 0 else "B"
+        qty = str(abs(position.quantity))
+        jdata = {
+            "am": "NO",
+            "dq": "0",
+            "es": position.exchange,
+            "mp": "0",
+            "pc": position.product,
+            "pf": "N",
+            "pr": "0",
+            "pt": "MKT",
+            "qt": qty,
+            "rt": "DAY",
+            "tp": "0",
+            "ts": position.symbol,
+            "tt": exit_side,
+        }
+        try:
+            resp = await self._client.post(
+                "/Orders/2.0/quick/order/rule/ms/place",
+                headers=self._headers(),
+                data={"jData": json.dumps(jdata)},
+            )
+            data = resp.json() if resp.status_code == 200 else {}
+            ok = resp.status_code == 200 and str(data.get("stat", "")).lower() in {"ok", "success", ""}
+            return OrderResult(
+                success=ok,
+                order_id=str(data.get("nOrdNo", "")),
+                symbol=position.symbol,
+                quantity=int(qty),
+                exit_price=position.ltp,
+                message=str(data.get("stCode", resp.status_code)),
+                raw=data if isinstance(data, dict) else {},
+            )
+        except Exception as exc:
+            logger.error("Kotak Neo square_off_position failed for %s: %s", position.symbol, exc)
+            return OrderResult(success=False, symbol=position.symbol, message=str(exc))
+
+    async def start_stream(self, on_update: Optional[Callable[[], Awaitable[None]]] = None) -> None:
+        """Connect to Kotak Neo WebSocket feed; falls back to REST polling if WS disconnects."""
+        if not self.session_token or not self.sid:
+            return
+
+        async def _ws_loop() -> None:
+            while self._connected:
+                try:
+                    async with websockets.connect(self.ws_url) as ws:
+                        auth_msg = json.dumps(
+                            {
+                                "type": "cn",
+                                "Authorization": self.session_token,
+                                "Sid": self.sid,
+                                "source": "WEB",
+                            }
+                        )
+                        await ws.send(auth_msg)
+                        async for _msg in ws:
+                            if not self._connected:
+                                break
+                            if on_update:
+                                await on_update()
+                except asyncio.CancelledError:
+                    break
+                except Exception as exc:
+                    logger.debug("Kotak Neo WS reconnecting after error (REST fallback active): %s", exc)
+                    await asyncio.sleep(2.0)
+
+        self._ws_task = asyncio.create_task(_ws_loop())

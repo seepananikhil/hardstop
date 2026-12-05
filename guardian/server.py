@@ -1,0 +1,367 @@
+"""Standalone FastAPI Risk Guardian server, WebSocket stream, and Engine Hook API."""
+
+from __future__ import annotations
+
+import os
+import sys
+import webbrowser
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, Optional
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from guardian.adapters.base import BrokerAdapter, MockBrokerAdapter
+from guardian.adapters.kotak_neo import KotakNeoAdapter
+from guardian.engine.enforcer import RiskEnforcer
+from guardian.engine.monitor import GuardianMonitor
+from guardian.engine.state_lock import (
+    RuleLooseningError,
+    SessionLockedError,
+    StateLockManager,
+)
+from guardian.models import GuardianState, Order, Position, RiskRules
+from guardian.notifications.telegram_bot import TelegramNotifier
+from guardian.storage.database import GuardianDatabase
+
+load_dotenv()
+
+_BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+UI_DIR = _BASE_DIR / "ui"
+
+
+class BrokerConnectRequest(BaseModel):
+    broker: str = "kotak_neo"
+    consumer_key: str = ""
+    access_token: str = ""
+    session_token: str = ""
+    sid: str = ""
+    mobile: str = ""
+    mpin: str = ""
+    totp: str = ""
+    base_url: str = "https://gw-napi.kotaksecurities.com"
+
+
+class TelegramConfigRequest(BaseModel):
+    bot_token: str
+    chat_id: str
+
+
+class EngineOrderEvent(BaseModel):
+    order_id: str
+    symbol: str
+    side: str
+    quantity: int
+    status: str = "COMPLETE"
+    price: float = 0.0
+
+
+class GuardianRuntime:
+    """Holds all live standalone guardian components."""
+
+    def __init__(self, db_path: Optional[str] = None, poll_interval: Optional[float] = None) -> None:
+        resolved_db = db_path or os.getenv("HARDSTOP_DB_PATH", "hardstop.db")
+        resolved_interval = poll_interval or float(os.getenv("HARDSTOP_POLL_INTERVAL", "0.5"))
+
+        self.db = GuardianDatabase(resolved_db)
+        self.state_lock = StateLockManager(self.db)
+
+        default_broker = os.getenv("HARDSTOP_BROKER", "kotak_neo").lower()
+        self.broker: BrokerAdapter = (
+            MockBrokerAdapter() if default_broker == "mock" else KotakNeoAdapter()
+        )
+
+        self.notifier = TelegramNotifier(
+            get_status_text=self._telegram_status_text,
+            on_panic=self._telegram_panic,
+        )
+        snap = self.state_lock.get_snapshot()
+        tg_token = snap.telegram_bot_token or os.getenv("TELEGRAM_BOT_TOKEN", "")
+        tg_chat = snap.telegram_chat_id or os.getenv("TELEGRAM_CHAT_ID", "")
+        if tg_token and tg_chat:
+            self.notifier.configure(tg_token, tg_chat)
+
+        self.enforcer = RiskEnforcer(self.broker, self.state_lock, self.notifier)
+        self.ws_clients: set[WebSocket] = set()
+        self.monitor = GuardianMonitor(
+            broker=self.broker,
+            state_lock=self.state_lock,
+            enforcer=self.enforcer,
+            notifier=self.notifier,
+            poll_interval=resolved_interval,
+            on_tick=self.broadcast_status,
+        )
+
+    async def _telegram_status_text(self) -> str:
+        status = await self.build_status_payload()
+        return (
+            "📊 *HARDSTOP LIVE STATUS*\n"
+            f"State: `{status['state']}`\n"
+            f"Current MTM: `₹{status['current_mtm']:,.2f}`\n"
+            f"Remaining Daily Risk: `₹{status['remaining_daily_risk']:,.2f}`\n"
+            f"Trades Used: `{status['trades_used']} / {status['rules']['max_trades_per_day']}`"
+        )
+
+    async def _telegram_panic(self) -> str:
+        await self.enforcer.trigger_hard_stop(reason="Manual /panic triggered via Telegram")
+        return "🚨 *PANIC EXECUTED*: All positions squared off, open orders cancelled, account locked until 08:00 IST tomorrow."
+
+    async def build_status_payload(self) -> dict[str, Any]:
+        snap = self.state_lock.get_snapshot()
+        mtm = self.monitor.last_mtm if self.broker.is_connected() else 0.0
+        positions = self.monitor.last_positions if self.broker.is_connected() else []
+        unrealized_total = sum(p.unrealized_pnl for p in positions) if self.broker.is_connected() else 0.0
+        realized_total = mtm - unrealized_total
+        remaining_risk = max(0.0, snap.rules.daily_loss_limit + mtm)
+
+        return {
+            "session_date": snap.session_date,
+            "state": snap.state.value,
+            "broker": {
+                "name": self.broker.name,
+                "connected": self.broker.is_connected(),
+            },
+            "rules": snap.rules.model_dump(),
+            "trades_used": snap.trades_used,
+            "trades_remaining": max(0, snap.rules.max_trades_per_day - snap.trades_used),
+            "current_mtm": round(mtm, 2),
+            "realized_pnl": round(realized_total, 2),
+            "unrealized_pnl": round(unrealized_total, 2),
+            "remaining_daily_risk": round(remaining_risk, 2),
+            "locked_at": snap.locked_at,
+            "breached_at": snap.breached_at,
+            "breach_reason": snap.breach_reason,
+            "telegram_configured": bool(snap.telegram_bot_token and snap.telegram_chat_id),
+            "positions": [
+                {
+                    "symbol": p.symbol,
+                    "quantity": p.quantity,
+                    "lot_size": p.lot_size,
+                    "num_lots": round(p.num_lots, 2),
+                    "avg_price": round(p.avg_price, 2),
+                    "ltp": round(p.ltp, 2),
+                    "unrealized_pnl": round(p.unrealized_pnl, 2),
+                    "allowed_sl": round(snap.rules.sl_per_lot * p.num_lots, 2),
+                }
+                for p in positions
+                if p.is_open
+            ],
+            "events": self.db.get_recent_events(snap.session_date, limit=15),
+        }
+
+    async def broadcast_status(self) -> None:
+        if not self.ws_clients:
+            return
+        payload = await self.build_status_payload()
+        dead: list[WebSocket] = []
+        for ws in list(self.ws_clients):
+            try:
+                await ws.send_json(payload)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.ws_clients.discard(ws)
+
+
+def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
+    rt = runtime or GuardianRuntime()
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        await rt.monitor.start()
+        await rt.notifier.start_polling()
+        yield
+        await rt.monitor.stop()
+        await rt.notifier.stop_polling()
+        await rt.broker.disconnect()
+        rt.db.close()
+
+    app = FastAPI(title="HardStop Risk Guardian", version="1.0.0", lifespan=lifespan)
+    app.state.runtime = rt
+
+    if UI_DIR.exists():
+        app.mount("/static", StaticFiles(directory=str(UI_DIR)), name="static")
+
+    @app.get("/")
+    async def serve_ui():
+        index = UI_DIR / "index.html"
+        if not index.exists():
+            return {"service": "HardStop Risk Guardian", "status": "running"}
+        return FileResponse(str(index))
+
+    @app.get("/app.js")
+    async def serve_app_js():
+        js_file = UI_DIR / "app.js"
+        if not js_file.exists():
+            raise HTTPException(status_code=404, detail="app.js not found")
+        return FileResponse(str(js_file), media_type="application/javascript")
+
+    @app.get("/api/status")
+    async def get_status():
+        return await rt.build_status_payload()
+
+    @app.post("/api/broker/connect")
+    async def connect_broker(req: BrokerConnectRequest):
+        broker_name = req.broker.lower().strip()
+        if broker_name == "mock":
+            adapter: BrokerAdapter = MockBrokerAdapter()
+        elif broker_name == "kotak_neo":
+            adapter = KotakNeoAdapter(base_url=req.base_url)
+        else:
+            raise HTTPException(status_code=400, detail=f"Broker '{req.broker}' is not yet supported.")
+
+        ok = await adapter.connect(req.model_dump())
+        if not ok:
+            raise HTTPException(status_code=401, detail="Broker authentication failed. Check tokens.")
+
+        await rt.broker.disconnect()
+        rt.broker = adapter
+        rt.monitor.set_broker(adapter)
+        rt.state_lock.set_broker_name(broker_name)
+        await adapter.start_stream(on_update=rt.monitor.evaluate_once)
+        await rt.monitor.evaluate_once()
+        return {"connected": True, "broker": broker_name}
+
+    @app.post("/api/telegram/config")
+    async def configure_telegram(req: TelegramConfigRequest):
+        rt.state_lock.set_telegram_config(req.bot_token, req.chat_id)
+        rt.notifier.configure(req.bot_token, req.chat_id)
+        return {"configured": True}
+
+    @app.post("/api/telegram/test")
+    async def test_telegram(req: TelegramConfigRequest):
+        rt.state_lock.set_telegram_config(req.bot_token, req.chat_id)
+        ok = await rt.notifier.send_test_ping(req.bot_token, req.chat_id)
+        if not ok:
+            raise HTTPException(status_code=400, detail="Failed to send Telegram test ping. Verify bot token and chat ID.")
+        return {"sent": True}
+
+    @app.post("/api/rules")
+    async def update_rules(rules: RiskRules):
+        try:
+            snap = rt.state_lock.update_rules(rules)
+            return {"state": snap.state.value, "rules": snap.rules.model_dump()}
+        except (RuleLooseningError, SessionLockedError) as exc:
+            raise HTTPException(status_code=403, detail=str(exc))
+
+    @app.post("/api/lock")
+    async def lock_rules():
+        snap = rt.state_lock.get_snapshot()
+        was_setup = snap.state == GuardianState.SETUP
+        snap = rt.state_lock.lock_session("Manual lock via UI")
+        if was_setup:
+            await rt.notifier.send_armed_alert(snap)
+        return {"state": snap.state.value, "locked_at": snap.locked_at}
+
+    @app.post("/api/panic")
+    async def panic_square_off():
+        results = await rt.enforcer.trigger_hard_stop(reason="Manual Panic Square-Off via UI")
+        return {
+            "state": GuardianState.BREACHED_LOCKED.value,
+            "squared_off": len(results),
+        }
+
+    # --- External Trading Engine Hooks ---
+    @app.get("/api/engine/pre-trade-check")
+    async def engine_pre_trade_check():
+        """Lightweight endpoint for an external trading engine to query before placing orders."""
+        snap = rt.state_lock.get_snapshot()
+        mtm = rt.monitor.last_mtm if rt.broker.is_connected() else 0.0
+        remaining_risk = max(0.0, snap.rules.daily_loss_limit + mtm)
+        trades_remaining = max(0, snap.rules.max_trades_per_day - snap.trades_used)
+
+        if snap.state == GuardianState.BREACHED_LOCKED:
+            return {
+                "allowed": False,
+                "state": snap.state.value,
+                "reason": snap.breach_reason or "Account is BREACHED_LOCKED until 08:00 IST tomorrow.",
+                "remaining_daily_risk": 0.0,
+                "trades_remaining": 0,
+            }
+        if trades_remaining <= 0:
+            return {
+                "allowed": False,
+                "state": snap.state.value,
+                "reason": "Max trades per day reached.",
+                "remaining_daily_risk": round(remaining_risk, 2),
+                "trades_remaining": 0,
+            }
+        if remaining_risk <= 0:
+            return {
+                "allowed": False,
+                "state": snap.state.value,
+                "reason": "Daily loss limit exhausted.",
+                "remaining_daily_risk": 0.0,
+                "trades_remaining": trades_remaining,
+            }
+        return {
+            "allowed": True,
+            "state": snap.state.value,
+            "reason": "OK",
+            "remaining_daily_risk": round(remaining_risk, 2),
+            "trades_remaining": trades_remaining,
+        }
+
+    @app.post("/api/engine/order-event")
+    async def engine_order_event(event: EngineOrderEvent):
+        """Webhook for an external trading engine to report an executed order."""
+        snap = rt.state_lock.get_snapshot()
+        if snap.state == GuardianState.BREACHED_LOCKED:
+            if isinstance(rt.broker, MockBrokerAdapter):
+                rt.broker.add_order(
+                    Order(
+                        order_id=event.order_id,
+                        symbol=event.symbol,
+                        side=event.side,
+                        quantity=event.quantity,
+                        status=event.status,
+                        price=event.price,
+                    )
+                )
+            await rt.monitor.evaluate_once()
+            raise HTTPException(
+                status_code=403,
+                detail="Order rejected/squared-off: Account is BREACHED_LOCKED.",
+            )
+
+        if event.status.upper() == "COMPLETE":
+            was_setup = snap.state == GuardianState.SETUP
+            snap, is_new = rt.state_lock.record_trade_if_new(
+                event.order_id, event.symbol, event.side, event.quantity
+            )
+            if is_new and was_setup and snap.state == GuardianState.LOCKED:
+                await rt.notifier.send_armed_alert(snap)
+
+        return {"state": snap.state.value, "trades_used": snap.trades_used}
+
+    @app.websocket("/ws")
+    async def websocket_endpoint(websocket: WebSocket):
+        await websocket.accept()
+        rt.ws_clients.add(websocket)
+        try:
+            await websocket.send_json(await rt.build_status_payload())
+            while True:
+                await websocket.receive_text()
+        except WebSocketDisconnect:
+            rt.ws_clients.discard(websocket)
+        except Exception:
+            rt.ws_clients.discard(websocket)
+
+    return app
+
+
+app = create_app()
+
+if __name__ == "__main__":
+    import threading
+    import uvicorn
+
+    host = os.getenv("HARDSTOP_HOST", "127.0.0.1")
+    port = int(os.getenv("HARDSTOP_PORT", "8765"))
+    if getattr(sys, "frozen", False):
+        threading.Timer(1.5, lambda: webbrowser.open(f"http://{host}:{port}")).start()
+    uvicorn.run(app, host=host, port=port, reload=False)

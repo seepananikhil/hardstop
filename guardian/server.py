@@ -310,13 +310,6 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="app.js not found")
         return FileResponse(str(js_file), media_type="application/javascript", headers={"Cache-Control": "no-store"})
 
-    @app.get("/widget")
-    async def serve_widget():
-        widget_file = UI_DIR / "widget.html"
-        if not widget_file.exists():
-            raise HTTPException(status_code=404, detail="widget.html not found")
-        return FileResponse(str(widget_file), headers={"Cache-Control": "no-store"})
-
     @app.get("/api/status")
     async def get_status():
         return await rt.build_status_payload()

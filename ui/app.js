@@ -478,16 +478,25 @@ function getWeeklyExpiries(sym) {
   return out;
 }
 
-function initQuickScalp() {
-  const sym = document.getElementById("qs_index").value;
+let qsIndex = "NIFTY";
+
+function setQsIndex(sym) {
+  qsIndex = sym;
+  document.getElementById("qs-btn-nifty").classList.toggle("active", sym === "NIFTY");
+  document.getElementById("qs-btn-sensex").classList.toggle("active", sym === "SENSEX");
   document.getElementById("qs_strike").value = sym === "SENSEX" ? 82000 : 25250;
   const sel = document.getElementById("qs_expiry");
   sel.innerHTML = getWeeklyExpiries(sym).map((e) => `<option value="${e}">${e}</option>`).join("");
 }
 
+function toggleScalpWidget() {
+  const w = document.getElementById("scalp-widget");
+  const collapsed = w.classList.toggle("collapsed");
+  document.getElementById("scalp-collapse-btn").textContent = collapsed ? "+" : "—";
+}
+
 function stepQsStrike(dir) {
-  const sym = document.getElementById("qs_index").value;
-  const step = sym === "SENSEX" ? 100 : 50;
+  const step = qsIndex === "SENSEX" ? 100 : 50;
   const el = document.getElementById("qs_strike");
   el.value = Number(el.value || 0) + dir * step;
 }
@@ -501,11 +510,11 @@ async function submitQuickScalp(opt) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        index: document.getElementById("qs_index").value,
+        index: qsIndex,
         expiry: document.getElementById("qs_expiry").value,
         strike: Number(document.getElementById("qs_strike").value),
         option_type: opt,
-        lots: Number(document.getElementById("qs_lots").value),
+        lots: Number(document.getElementById("qs_lots").value || 1),
         side: "BUY",
       }),
     });
@@ -519,7 +528,33 @@ async function submitQuickScalp(opt) {
   }
 }
 
-initQuickScalp();
+(function initScalpDrag() {
+  const box = document.getElementById("scalp-widget");
+  const handle = document.getElementById("scalp-drag-handle");
+  if (!box || !handle) return;
+  let dragging = false, ox = 0, oy = 0;
+  handle.addEventListener("mousedown", (e) => {
+    if (e.target.tagName === "BUTTON") return;
+    dragging = true;
+    const r = box.getBoundingClientRect();
+    ox = e.clientX - r.left;
+    oy = e.clientY - r.top;
+    box.style.bottom = "auto";
+    box.style.right = "auto";
+    box.style.left = `${r.left}px`;
+    box.style.top = `${r.top}px`;
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const x = Math.max(8, Math.min(window.innerWidth - box.offsetWidth - 8, e.clientX - ox));
+    const y = Math.max(8, Math.min(window.innerHeight - box.offsetHeight - 8, e.clientY - oy));
+    box.style.left = `${x}px`;
+    box.style.top = `${y}px`;
+  });
+  window.addEventListener("mouseup", () => { dragging = false; });
+})();
+
+setQsIndex("NIFTY");
 fetchStatus();
 connectWebSocket();
 setInterval(fetchStatus, 2000);

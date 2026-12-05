@@ -373,6 +373,58 @@ class KotakNeoAdapter(BrokerAdapter):
             logger.error("Kotak Neo square_off_position failed for %s: %s", position.symbol, exc)
             return OrderResult(success=False, symbol=position.symbol, message=str(exc))
 
+    async def place_order(
+        self,
+        symbol: str,
+        side: str,
+        quantity: int,
+        order_type: str = "MARKET",
+        price: float = 0.0,
+        exchange: str = "nse_fo",
+        product: str = "NRML",
+    ) -> OrderResult:
+        if not self._client or not self._connected:
+            return OrderResult(success=False, symbol=symbol, message="Broker not connected")
+
+        tt = "B" if side.upper() == "BUY" else "S"
+        pt = "L" if order_type.upper() == "LIMIT" else "MKT"
+        jdata = {
+            "am": "NO",
+            "dq": "0",
+            "es": exchange,
+            "mp": "0",
+            "pc": product,
+            "pf": "N",
+            "pr": str(price) if pt == "L" else "0",
+            "pt": pt,
+            "qt": str(quantity),
+            "rt": "DAY",
+            "tp": "0",
+            "ts": symbol.strip().upper(),
+            "tt": tt,
+        }
+        try:
+            resp = await self._client.post(
+                self._ep("/quick/order/rule/ms/place"),
+                headers=self._headers(form=True),
+                data={"jData": json.dumps(jdata)},
+            )
+            data = resp.json() if resp.status_code == 200 else {}
+            ok = resp.status_code == 200 and str(data.get("stat", "")).lower() in {"ok", "success", ""}
+            msg = str(data.get("errMsg") or data.get("stCode") or resp.text[:160])
+            return OrderResult(
+                success=ok,
+                order_id=str(data.get("nOrdNo", "")),
+                symbol=symbol,
+                quantity=quantity,
+                exit_price=price,
+                message=msg,
+                raw=data if isinstance(data, dict) else {},
+            )
+        except Exception as exc:
+            logger.error("Kotak Neo place_order failed for %s: %s", symbol, exc)
+            return OrderResult(success=False, symbol=symbol, message=str(exc))
+
     async def start_stream(self, on_update: Optional[Callable[[], Awaitable[None]]] = None) -> None:
         """Connect to Kotak Neo WebSocket feed; falls back to REST polling if WS disconnects."""
         if not self.session_token or not self.sid:

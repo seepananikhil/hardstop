@@ -423,7 +423,10 @@
       <section class="panel">
         <div class="panel-header">
           <div class="panel-title">Live Open Positions</div>
-          <span id="pos-count" class="pill">0 open</span>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span id="pos-count" class="pill">0 open</span>
+            <button type="button" class="btn btn-primary" style="padding:4px 10px; font-size:0.74rem;" onclick="openTradeModal()">⚡ Buy / Sell</button>
+          </div>
         </div>
         <div id="positions-container" class="panel-body">
           <div class="empty-state">
@@ -571,6 +574,48 @@
     </aside>
   </div>
 
-  <script src="/app.js?v=11"></script>
+  <!-- Quick Trade Modal (Guarded Buy / Sell) -->
+  <div id="trade-backdrop" class="drawer-backdrop" style="justify-content:center; align-items:center;" onclick="if(event.target===this) closeTradeModal()">
+    <div style="background:var(--surface); border:1px solid var(--border-strong); border-radius:14px; width:420px; max-width:95vw; padding:20px; box-shadow:0 24px 60px rgba(0,0,0,0.55);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid var(--border);">
+        <strong style="font-size:0.98rem; color:var(--heading);">⚡ Guarded Option Order</strong>
+        <button type="button" class="btn btn-sec" style="padding:4px 9px;" onclick="closeTradeModal()">✕</button>
+      </div>
+      <div class="form-group">
+        <label>Option Trading Symbol (Kotak Neo `trdSym`)</label>
+        <input id="ord_symbol" class="mono" type="text" placeholder="e.g. NIFTY26DEC24500CE" />
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Quantity (Units)</label>
+          <input id="ord_qty" class="mono" type="number" min="1" value="75" />
+        </div>
+        <div class="form-group">
+          <label>Lot Size</label>
+          <input id="ord_lot_size" class="mono" type="number" min="1" value="75" />
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Order Type</label>
+          <select id="ord_type" style="background:var(--input-bg); border:1px solid var(--border); border-radius:8px; padding:8px 11px; color:var(--text); font-size:0.86rem;" onchange="document.getElementById('ord_price_wrap').style.display = this.value === 'LIMIT' ? 'flex' : 'none'">
+            <option value="MARKET">MARKET</option>
+            <option value="LIMIT">LIMIT</option>
+          </select>
+        </div>
+        <div id="ord_price_wrap" class="form-group" style="display:none;">
+          <label>Limit Price (₹)</label>
+          <input id="ord_price" class="mono" type="number" step="0.05" value="0" />
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:6px;">
+        <button type="button" class="btn" style="background:var(--green); color:#fff; justify-content:center; padding:10px;" onclick="submitTradeOrder('BUY')">🟢 BUY</button>
+        <button type="button" class="btn" style="background:var(--red); color:#fff; justify-content:center; padding:10px;" onclick="submitTradeOrder('SELL')">🔴 SELL</button>
+      </div>
+      <div id="ord-msg" class="toast"></div>
+    </div>
+  </div>
+
+  <script src="/app.js?v=12"></script>
 </body>
 </html>

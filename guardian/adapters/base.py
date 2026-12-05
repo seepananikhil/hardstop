@@ -53,6 +53,19 @@ class BrokerAdapter(ABC):
     async def square_off_position(self, position: Position) -> OrderResult:
         """Immediately exit an open position at MARKET."""
 
+    @abstractmethod
+    async def place_order(
+        self,
+        symbol: str,
+        side: str,
+        quantity: int,
+        order_type: str = "MARKET",
+        price: float = 0.0,
+        exchange: str = "nse_fo",
+        product: str = "NRML",
+    ) -> OrderResult:
+        """Place a BUY or SELL order with the broker."""
+
     async def square_off_all(self) -> list[OrderResult]:
         """Cancel open orders and square off every open position at MARKET."""
         results: list[OrderResult] = []
@@ -170,3 +183,55 @@ class MockBrokerAdapter(BrokerAdapter):
         )
         self.square_off_calls.append(res)
         return res
+
+    async def place_order(
+        self,
+        symbol: str,
+        side: str,
+        quantity: int,
+        order_type: str = "MARKET",
+        price: float = 0.0,
+        exchange: str = "nse_fo",
+        product: str = "NRML",
+    ) -> OrderResult:
+        self._order_seq += 1
+        oid = f"MOCK-ORD-{self._order_seq}"
+        norm_side = side.upper()
+        signed_qty = quantity if norm_side == "BUY" else -quantity
+        exec_price = price if price > 0 else 100.0
+
+        existing = self.positions.get(symbol)
+        if existing:
+            existing.quantity += signed_qty
+            existing.ltp = exec_price
+        else:
+            self.positions[symbol] = Position(
+                symbol=symbol,
+                exchange=exchange,
+                product=product,
+                quantity=signed_qty,
+                lot_size=quantity,
+                avg_price=exec_price,
+                ltp=exec_price,
+            )
+        self.orders.append(
+            Order(
+                order_id=oid,
+                symbol=symbol,
+                side=norm_side,
+                quantity=quantity,
+                status="COMPLETE",
+                order_type=order_type,
+                filled_qty=quantity,
+                price=exec_price,
+                timestamp=datetime.now(IST),
+            )
+        )
+        return OrderResult(
+            success=True,
+            order_id=oid,
+            symbol=symbol,
+            quantity=quantity,
+            exit_price=exec_price,
+            message=f"{norm_side} {quantity} {symbol} @ {exec_price}",
+        )

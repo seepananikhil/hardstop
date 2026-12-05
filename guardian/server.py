@@ -62,6 +62,21 @@ class EngineOrderEvent(BaseModel):
     price: float = 0.0
 
 
+class TradeOrderRequest(BaseModel):
+    symbol: str
+    side: str  # BUY or SELL
+    quantity: int
+    lot_size: int = 1
+    order_type: str = "MARKET"
+    price: float = 0.0
+    exchange: str = "nse_fo"
+    product: str = "NRML"
+
+
+class ExitPositionRequest(BaseModel):
+    symbol: str
+
+
 def _compute_auto_sized_rules(balance: float, current_rules: RiskRules) -> RiskRules:
     """Compute default rules from account fund: 15% Daily Limit, SL/Lot = Daily Limit / Max Trades, 1 lot per 25k."""
     daily_limit = max(500.0, round(balance * 0.15, -1))
@@ -381,6 +396,62 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
             "state": GuardianState.BREACHED_LOCKED.value,
             "squared_off": len(results),
         }
+
+    # --- Guarded Buy / Sell & 1-Click Exit ---
+    @app.post("/api/trade/order")
+    async def place_trade_order(req: TradeOrderRequest):
+        """Place a BUY or SELL order only if HardStop Risk Rules allow it."""
+        if not rt.broker.is_connected():
+            raise HTTPException(status_code=400, detail="Broker not connected.")
+
+        snap = rt.state_lock.get_snapshot()
+        if snap.state == GuardianState.BREACHED_LOCKED:
+            raise HTTPException(status_code=403, detail="Account is BREACHED_LOCKED until 08:00 IST tomorrow.")
+
+        mtm = rt.monitor.last_mtm
+        remaining_risk = max(0.0, snap.rules.daily_loss_limit + mtm)
+        if remaining_risk <= 0:
+            raise HTTPException(status_code=403, detail="Daily loss limit exhausted.")
+
+        if snap.trades_used >= snap.rules.max_trades_per_day:
+            raise HTTPException(status_code=403, detail=f"Max trades per day ({snap.rules.max_trades_per_day}) reached.")
+
+        lots = req.quantity / max(1, req.lot_size)
+        if lots > snap.rules.max_lots_per_trade:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Order size ({lots:.1f} lots) exceeds Max Lots/Trade ({snap.rules.max_lots_per_trade}).",
+            )
+
+        res = await rt.broker.place_order(
+            symbol=req.symbol,
+            side=req.side,
+            quantity=req.quantity,
+            order_type=req.order_type,
+            price=req.price,
+            exchange=req.exchange,
+            product=req.product,
+        )
+        if not res.success:
+            raise HTTPException(status_code=400, detail=res.message or "Order rejected by broker.")
+
+        await rt.monitor.evaluate_once()
+        return {"success": True, "order_id": res.order_id, "message": res.message}
+
+    @app.post("/api/trade/exit")
+    async def exit_open_position(req: ExitPositionRequest):
+        """1-click market exit for an open position."""
+        if not rt.broker.is_connected():
+            raise HTTPException(status_code=400, detail="Broker not connected.")
+        positions = await rt.broker.get_positions()
+        target = next((p for p in positions if p.is_open and p.symbol == req.symbol), None)
+        if not target:
+            raise HTTPException(status_code=404, detail=f"No open position found for {req.symbol}.")
+        res = await rt.broker.square_off_position(target)
+        if res.order_id:
+            rt.enforcer.enforcer_order_ids.add(res.order_id)
+        await rt.monitor.evaluate_once()
+        return {"success": res.success, "order_id": res.order_id, "message": res.message}
 
     # --- External Trading Engine Hooks ---
     @app.get("/api/engine/pre-trade-check")

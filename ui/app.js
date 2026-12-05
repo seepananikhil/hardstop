@@ -285,64 +285,7 @@ async function connectBroker() {
     if (res.ok) {
       msg.style.color = "var(--green)";
       msg.textContent = "Connected to Kotak Neo!";
-      await function getWeeklyExpiries(sym) {
-  const targetDay = sym === "SENSEX" ? 4 : 2;
-  const now = new Date();
-  const ist = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + 19800000);
-  const pastClose = ist.getHours() > 15 || (ist.getHours() === 15 && ist.getMinutes() >= 30);
-  const out = [];
-  for (let i = 0; i < 4; i++) {
-    const d = new Date(ist);
-    const diff = ((targetDay - d.getDay() + 7) % 7) + i * 7;
-    d.setDate(d.getDate() + (diff === 0 && pastClose ? 7 : diff));
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
-}
-
-function initQuickScalp() {
-  const sym = document.getElementById("qs_index").value;
-  document.getElementById("qs_strike").value = sym === "SENSEX" ? 82000 : 25250;
-  const sel = document.getElementById("qs_expiry");
-  sel.innerHTML = getWeeklyExpiries(sym).map((e) => `<option value="${e}">${e}</option>`).join("");
-}
-
-function stepQsStrike(dir) {
-  const sym = document.getElementById("qs_index").value;
-  const step = sym === "SENSEX" ? 100 : 50;
-  const el = document.getElementById("qs_strike");
-  el.value = Number(el.value || 0) + dir * step;
-}
-
-async function submitQuickScalp(opt) {
-  const msg = document.getElementById("qs_msg");
-  msg.style.color = "var(--muted)";
-  msg.textContent = `Sending BUY ${opt}...`;
-  try {
-    const res = await fetch("/api/trade/quick-scalp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        index: document.getElementById("qs_index").value,
-        expiry: document.getElementById("qs_expiry").value,
-        strike: Number(document.getElementById("qs_strike").value),
-        option_type: opt,
-        lots: Number(document.getElementById("qs_lots").value),
-        side: "BUY",
-      }),
-    });
-    const body = await res.json();
-    msg.style.color = res.ok ? "var(--green)" : "var(--red)";
-    msg.textContent = res.ok ? `Placed ${body.symbol}` : body.detail;
-    await fetchStatus();
-  } catch (err) {
-    msg.style.color = "var(--red)";
-    msg.textContent = err.message;
-  }
-}
-
-initQuickScalp();
-fetchStatus();
+      await fetchStatus();
       setTimeout(closeDrawer, 450);
     } else {
       msg.style.color = "var(--red)";
@@ -373,64 +316,7 @@ async function sendTestPing() {
 
 function openTightenEdit() {
   editingTighten = true;
-  function getWeeklyExpiries(sym) {
-  const targetDay = sym === "SENSEX" ? 4 : 2;
-  const now = new Date();
-  const ist = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + 19800000);
-  const pastClose = ist.getHours() > 15 || (ist.getHours() === 15 && ist.getMinutes() >= 30);
-  const out = [];
-  for (let i = 0; i < 4; i++) {
-    const d = new Date(ist);
-    const diff = ((targetDay - d.getDay() + 7) % 7) + i * 7;
-    d.setDate(d.getDate() + (diff === 0 && pastClose ? 7 : diff));
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
-}
-
-function initQuickScalp() {
-  const sym = document.getElementById("qs_index").value;
-  document.getElementById("qs_strike").value = sym === "SENSEX" ? 82000 : 25250;
-  const sel = document.getElementById("qs_expiry");
-  sel.innerHTML = getWeeklyExpiries(sym).map((e) => `<option value="${e}">${e}</option>`).join("");
-}
-
-function stepQsStrike(dir) {
-  const sym = document.getElementById("qs_index").value;
-  const step = sym === "SENSEX" ? 100 : 50;
-  const el = document.getElementById("qs_strike");
-  el.value = Number(el.value || 0) + dir * step;
-}
-
-async function submitQuickScalp(opt) {
-  const msg = document.getElementById("qs_msg");
-  msg.style.color = "var(--muted)";
-  msg.textContent = `Sending BUY ${opt}...`;
-  try {
-    const res = await fetch("/api/trade/quick-scalp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        index: document.getElementById("qs_index").value,
-        expiry: document.getElementById("qs_expiry").value,
-        strike: Number(document.getElementById("qs_strike").value),
-        option_type: opt,
-        lots: Number(document.getElementById("qs_lots").value),
-        side: "BUY",
-      }),
-    });
-    const body = await res.json();
-    msg.style.color = res.ok ? "var(--green)" : "var(--red)";
-    msg.textContent = res.ok ? `Placed ${body.symbol}` : body.detail;
-    await fetchStatus();
-  } catch (err) {
-    msg.style.color = "var(--red)";
-    msg.textContent = err.message;
-  }
-}
-
-initQuickScalp();
-fetchStatus();
+  fetchStatus();
 }
 
 function markRulesDirty() {
@@ -473,64 +359,7 @@ async function saveRules() {
     msg.style.color = "var(--red)";
     msg.textContent = `Blocked: ${body.detail}`;
   }
-  await function getWeeklyExpiries(sym) {
-  const targetDay = sym === "SENSEX" ? 4 : 2;
-  const now = new Date();
-  const ist = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + 19800000);
-  const pastClose = ist.getHours() > 15 || (ist.getHours() === 15 && ist.getMinutes() >= 30);
-  const out = [];
-  for (let i = 0; i < 4; i++) {
-    const d = new Date(ist);
-    const diff = ((targetDay - d.getDay() + 7) % 7) + i * 7;
-    d.setDate(d.getDate() + (diff === 0 && pastClose ? 7 : diff));
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
-}
-
-function initQuickScalp() {
-  const sym = document.getElementById("qs_index").value;
-  document.getElementById("qs_strike").value = sym === "SENSEX" ? 82000 : 25250;
-  const sel = document.getElementById("qs_expiry");
-  sel.innerHTML = getWeeklyExpiries(sym).map((e) => `<option value="${e}">${e}</option>`).join("");
-}
-
-function stepQsStrike(dir) {
-  const sym = document.getElementById("qs_index").value;
-  const step = sym === "SENSEX" ? 100 : 50;
-  const el = document.getElementById("qs_strike");
-  el.value = Number(el.value || 0) + dir * step;
-}
-
-async function submitQuickScalp(opt) {
-  const msg = document.getElementById("qs_msg");
-  msg.style.color = "var(--muted)";
-  msg.textContent = `Sending BUY ${opt}...`;
-  try {
-    const res = await fetch("/api/trade/quick-scalp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        index: document.getElementById("qs_index").value,
-        expiry: document.getElementById("qs_expiry").value,
-        strike: Number(document.getElementById("qs_strike").value),
-        option_type: opt,
-        lots: Number(document.getElementById("qs_lots").value),
-        side: "BUY",
-      }),
-    });
-    const body = await res.json();
-    msg.style.color = res.ok ? "var(--green)" : "var(--red)";
-    msg.textContent = res.ok ? `Placed ${body.symbol}` : body.detail;
-    await fetchStatus();
-  } catch (err) {
-    msg.style.color = "var(--red)";
-    msg.textContent = err.message;
-  }
-}
-
-initQuickScalp();
-fetchStatus();
+  await fetchStatus();
 }
 
 async function lockRules() {
@@ -538,64 +367,7 @@ async function lockRules() {
   const res = await fetch("/api/lock", { method: "POST" });
   const msg = document.getElementById("rules-msg");
   msg.textContent = res.ok ? "Rules locked for today!" : "Failed to lock rules.";
-  await function getWeeklyExpiries(sym) {
-  const targetDay = sym === "SENSEX" ? 4 : 2;
-  const now = new Date();
-  const ist = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + 19800000);
-  const pastClose = ist.getHours() > 15 || (ist.getHours() === 15 && ist.getMinutes() >= 30);
-  const out = [];
-  for (let i = 0; i < 4; i++) {
-    const d = new Date(ist);
-    const diff = ((targetDay - d.getDay() + 7) % 7) + i * 7;
-    d.setDate(d.getDate() + (diff === 0 && pastClose ? 7 : diff));
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
-}
-
-function initQuickScalp() {
-  const sym = document.getElementById("qs_index").value;
-  document.getElementById("qs_strike").value = sym === "SENSEX" ? 82000 : 25250;
-  const sel = document.getElementById("qs_expiry");
-  sel.innerHTML = getWeeklyExpiries(sym).map((e) => `<option value="${e}">${e}</option>`).join("");
-}
-
-function stepQsStrike(dir) {
-  const sym = document.getElementById("qs_index").value;
-  const step = sym === "SENSEX" ? 100 : 50;
-  const el = document.getElementById("qs_strike");
-  el.value = Number(el.value || 0) + dir * step;
-}
-
-async function submitQuickScalp(opt) {
-  const msg = document.getElementById("qs_msg");
-  msg.style.color = "var(--muted)";
-  msg.textContent = `Sending BUY ${opt}...`;
-  try {
-    const res = await fetch("/api/trade/quick-scalp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        index: document.getElementById("qs_index").value,
-        expiry: document.getElementById("qs_expiry").value,
-        strike: Number(document.getElementById("qs_strike").value),
-        option_type: opt,
-        lots: Number(document.getElementById("qs_lots").value),
-        side: "BUY",
-      }),
-    });
-    const body = await res.json();
-    msg.style.color = res.ok ? "var(--green)" : "var(--red)";
-    msg.textContent = res.ok ? `Placed ${body.symbol}` : body.detail;
-    await fetchStatus();
-  } catch (err) {
-    msg.style.color = "var(--red)";
-    msg.textContent = err.message;
-  }
-}
-
-initQuickScalp();
-fetchStatus();
+  await fetchStatus();
 }
 
 async function autoSizeRules() {
@@ -608,64 +380,7 @@ async function autoSizeRules() {
   if (res.ok) {
     msg.style.color = "var(--green)";
     msg.textContent = `Auto-sized from balance (${formatINR(body.account_balance)}): 15% Daily Limit & 5% SL/Lot.`;
-    await function getWeeklyExpiries(sym) {
-  const targetDay = sym === "SENSEX" ? 4 : 2;
-  const now = new Date();
-  const ist = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + 19800000);
-  const pastClose = ist.getHours() > 15 || (ist.getHours() === 15 && ist.getMinutes() >= 30);
-  const out = [];
-  for (let i = 0; i < 4; i++) {
-    const d = new Date(ist);
-    const diff = ((targetDay - d.getDay() + 7) % 7) + i * 7;
-    d.setDate(d.getDate() + (diff === 0 && pastClose ? 7 : diff));
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
-}
-
-function initQuickScalp() {
-  const sym = document.getElementById("qs_index").value;
-  document.getElementById("qs_strike").value = sym === "SENSEX" ? 82000 : 25250;
-  const sel = document.getElementById("qs_expiry");
-  sel.innerHTML = getWeeklyExpiries(sym).map((e) => `<option value="${e}">${e}</option>`).join("");
-}
-
-function stepQsStrike(dir) {
-  const sym = document.getElementById("qs_index").value;
-  const step = sym === "SENSEX" ? 100 : 50;
-  const el = document.getElementById("qs_strike");
-  el.value = Number(el.value || 0) + dir * step;
-}
-
-async function submitQuickScalp(opt) {
-  const msg = document.getElementById("qs_msg");
-  msg.style.color = "var(--muted)";
-  msg.textContent = `Sending BUY ${opt}...`;
-  try {
-    const res = await fetch("/api/trade/quick-scalp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        index: document.getElementById("qs_index").value,
-        expiry: document.getElementById("qs_expiry").value,
-        strike: Number(document.getElementById("qs_strike").value),
-        option_type: opt,
-        lots: Number(document.getElementById("qs_lots").value),
-        side: "BUY",
-      }),
-    });
-    const body = await res.json();
-    msg.style.color = res.ok ? "var(--green)" : "var(--red)";
-    msg.textContent = res.ok ? `Placed ${body.symbol}` : body.detail;
     await fetchStatus();
-  } catch (err) {
-    msg.style.color = "var(--red)";
-    msg.textContent = err.message;
-  }
-}
-
-initQuickScalp();
-fetchStatus();
   } else {
     msg.style.color = "var(--red)";
     msg.textContent = body.detail || "Could not auto-size.";
@@ -703,64 +418,7 @@ async function submitTradeOrder(side) {
     if (res.ok) {
       msg.style.color = "var(--green)";
       msg.textContent = `Order placed (${body.order_id || "OK"})`;
-      await function getWeeklyExpiries(sym) {
-  const targetDay = sym === "SENSEX" ? 4 : 2;
-  const now = new Date();
-  const ist = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + 19800000);
-  const pastClose = ist.getHours() > 15 || (ist.getHours() === 15 && ist.getMinutes() >= 30);
-  const out = [];
-  for (let i = 0; i < 4; i++) {
-    const d = new Date(ist);
-    const diff = ((targetDay - d.getDay() + 7) % 7) + i * 7;
-    d.setDate(d.getDate() + (diff === 0 && pastClose ? 7 : diff));
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
-}
-
-function initQuickScalp() {
-  const sym = document.getElementById("qs_index").value;
-  document.getElementById("qs_strike").value = sym === "SENSEX" ? 82000 : 25250;
-  const sel = document.getElementById("qs_expiry");
-  sel.innerHTML = getWeeklyExpiries(sym).map((e) => `<option value="${e}">${e}</option>`).join("");
-}
-
-function stepQsStrike(dir) {
-  const sym = document.getElementById("qs_index").value;
-  const step = sym === "SENSEX" ? 100 : 50;
-  const el = document.getElementById("qs_strike");
-  el.value = Number(el.value || 0) + dir * step;
-}
-
-async function submitQuickScalp(opt) {
-  const msg = document.getElementById("qs_msg");
-  msg.style.color = "var(--muted)";
-  msg.textContent = `Sending BUY ${opt}...`;
-  try {
-    const res = await fetch("/api/trade/quick-scalp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        index: document.getElementById("qs_index").value,
-        expiry: document.getElementById("qs_expiry").value,
-        strike: Number(document.getElementById("qs_strike").value),
-        option_type: opt,
-        lots: Number(document.getElementById("qs_lots").value),
-        side: "BUY",
-      }),
-    });
-    const body = await res.json();
-    msg.style.color = res.ok ? "var(--green)" : "var(--red)";
-    msg.textContent = res.ok ? `Placed ${body.symbol}` : body.detail;
-    await fetchStatus();
-  } catch (err) {
-    msg.style.color = "var(--red)";
-    msg.textContent = err.message;
-  }
-}
-
-initQuickScalp();
-fetchStatus();
+      await fetchStatus();
       setTimeout(closeTradeModal, 500);
     } else {
       msg.style.color = "var(--red)";
@@ -778,64 +436,7 @@ async function exitPosition(symbol) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ symbol }),
   });
-  await function getWeeklyExpiries(sym) {
-  const targetDay = sym === "SENSEX" ? 4 : 2;
-  const now = new Date();
-  const ist = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + 19800000);
-  const pastClose = ist.getHours() > 15 || (ist.getHours() === 15 && ist.getMinutes() >= 30);
-  const out = [];
-  for (let i = 0; i < 4; i++) {
-    const d = new Date(ist);
-    const diff = ((targetDay - d.getDay() + 7) % 7) + i * 7;
-    d.setDate(d.getDate() + (diff === 0 && pastClose ? 7 : diff));
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
-}
-
-function initQuickScalp() {
-  const sym = document.getElementById("qs_index").value;
-  document.getElementById("qs_strike").value = sym === "SENSEX" ? 82000 : 25250;
-  const sel = document.getElementById("qs_expiry");
-  sel.innerHTML = getWeeklyExpiries(sym).map((e) => `<option value="${e}">${e}</option>`).join("");
-}
-
-function stepQsStrike(dir) {
-  const sym = document.getElementById("qs_index").value;
-  const step = sym === "SENSEX" ? 100 : 50;
-  const el = document.getElementById("qs_strike");
-  el.value = Number(el.value || 0) + dir * step;
-}
-
-async function submitQuickScalp(opt) {
-  const msg = document.getElementById("qs_msg");
-  msg.style.color = "var(--muted)";
-  msg.textContent = `Sending BUY ${opt}...`;
-  try {
-    const res = await fetch("/api/trade/quick-scalp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        index: document.getElementById("qs_index").value,
-        expiry: document.getElementById("qs_expiry").value,
-        strike: Number(document.getElementById("qs_strike").value),
-        option_type: opt,
-        lots: Number(document.getElementById("qs_lots").value),
-        side: "BUY",
-      }),
-    });
-    const body = await res.json();
-    msg.style.color = res.ok ? "var(--green)" : "var(--red)";
-    msg.textContent = res.ok ? `Placed ${body.symbol}` : body.detail;
-    await fetchStatus();
-  } catch (err) {
-    msg.style.color = "var(--red)";
-    msg.textContent = err.message;
-  }
-}
-
-initQuickScalp();
-fetchStatus();
+  await fetchStatus();
 }
 
 async function fetchStatus() {

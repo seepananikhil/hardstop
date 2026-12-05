@@ -100,6 +100,48 @@ class GuardianRuntime:
             on_tick=self.broadcast_status,
         )
 
+    async def auto_connect_broker(self) -> None:
+        """Auto-connect to Kotak Neo on startup if credentials are saved in DB or .env."""
+        consumer_key = self.db.get_config("kotak_consumer_key") or os.getenv("KOTAK_CONSUMER_KEY", "")
+        mobile = self.db.get_config("kotak_mobile") or os.getenv("KOTAK_MOBILE", "")
+        ucc = self.db.get_config("kotak_ucc") or os.getenv("KOTAK_UCC", "")
+        mpin = self.db.get_config("kotak_mpin") or os.getenv("KOTAK_MPIN", "")
+        totp_secret = self.db.get_config("kotak_totp_secret") or os.getenv("KOTAK_TOTP_SECRET", "")
+        access_token = os.getenv("KOTAK_ACCESS_TOKEN", "")
+        session_token = os.getenv("KOTAK_SESSION_TOKEN", "")
+        sid = os.getenv("KOTAK_SID", "")
+
+        if not (consumer_key and (mobile or ucc) and mpin and totp_secret) and not (session_token or access_token):
+            return
+
+        adapter = KotakNeoAdapter()
+        ok = await adapter.connect(
+            {
+                "consumer_key": consumer_key,
+                "mobile": mobile,
+                "ucc": ucc,
+                "mpin": mpin,
+                "totp_secret": totp_secret,
+                "access_token": access_token,
+                "session_token": session_token,
+                "sid": sid,
+            }
+        )
+        if ok:
+            self.broker = adapter
+            self.monitor.set_broker(adapter)
+            self.state_lock.set_broker_name("kotak_neo")
+            balance = await adapter.get_balance()
+            self.account_balance = balance
+            snap = self.state_lock.get_snapshot()
+            if balance and balance > 0 and snap.state == GuardianState.SETUP and not self.rules_customized:
+                daily_limit = max(500.0, round(balance * 0.10, -1))
+                sl_per_lot = max(100.0, round(daily_limit * 0.10, -1))
+                self.state_lock.update_rules(
+                    snap.rules.model_copy(update={"daily_loss_limit": daily_limit, "sl_per_lot": sl_per_lot})
+                )
+            await adapter.start_stream(on_update=self.monitor.evaluate_once)
+
     async def _telegram_status_text(self) -> str:
         status = await self.build_status_payload()
         return (
@@ -177,6 +219,7 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        await rt.auto_connect_broker()
         await rt.monitor.start()
         await rt.notifier.start_polling()
         yield
@@ -228,6 +271,18 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
         rt.broker = adapter
         rt.monitor.set_broker(adapter)
         rt.state_lock.set_broker_name(broker_name)
+
+        if broker_name == "kotak_neo":
+            if req.consumer_key:
+                rt.db.set_config("kotak_consumer_key", req.consumer_key.strip())
+            if req.mobile:
+                rt.db.set_config("kotak_mobile", req.mobile.strip())
+            if req.ucc:
+                rt.db.set_config("kotak_ucc", req.ucc.strip())
+            if req.mpin:
+                rt.db.set_config("kotak_mpin", req.mpin.strip())
+            if req.totp_secret:
+                rt.db.set_config("kotak_totp_secret", req.totp_secret.strip())
 
         # Fetch account balance and auto-size default rules if still in SETUP and not yet customized
         balance = await adapter.get_balance()

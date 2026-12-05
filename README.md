@@ -46,6 +46,8 @@ Open **`http://127.0.0.1:8765/`** in your browser.
 ## Kotak Neo & TOTP Setup
 
 1. **Get API Credentials (`Consumer Key` & `Access Token`)**
+   - Follow this step-by-step walkthrough if you need help setting up Kotak Neo API without a static IP:
+     👉 [Copy Trading with Kotak Without Static IP (AlgoDelta Guide)](https://algodelta.com/blog/copy-trading-with-kotak-without-static-ip/)
    - Log in to the **Kotak Neo** web/app and navigate to **More → Trade API** (or the Kotak Neo Developer Portal).
    - Create/activate an API app to get your **Consumer Key** and generate your OAuth **Access Token (Bearer)**.
 2. **Enable & Get TOTP (6-Digit Code)**

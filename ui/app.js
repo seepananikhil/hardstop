@@ -401,11 +401,13 @@ async function submitTradeOrder(side) {
   msg.style.color = "var(--muted)";
   msg.textContent = `Sending ${side} order...`;
   try {
+    const lots = Math.max(1, Number(document.getElementById("ord_lots").value || 1));
+    const lotSize = Math.max(1, Number(document.getElementById("ord_lot_size").value || 75));
     const payload = {
       symbol: document.getElementById("ord_symbol").value.trim().toUpperCase(),
-      side,
-      quantity: Number(document.getElementById("ord_qty").value),
-      lot_size: Number(document.getElementById("ord_lot_size").value),
+      side: "BUY",
+      quantity: lots * lotSize,
+      lot_size: lotSize,
       order_type: document.getElementById("ord_type").value,
       price: Number(document.getElementById("ord_price").value || 0),
     };

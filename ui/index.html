@@ -466,13 +466,16 @@
         <!-- Tab 1: Risk Rules -->
         <div id="pane-rules">
           <div id="locked-receipt" class="receipt-box" style="display:none;">
-            <div style="font-weight:700; margin-bottom:8px; color:var(--green);">🔒 Rules Locked for Today (Read-Only)</div>
-            <div class="receipt-row"><span>SL Per Lot</span><strong id="rec-sl" class="mono">₹500</strong></div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <span style="font-weight:700; color:var(--green);">🔒 Rules Locked for Today</span>
+              <button id="btn-edit-tighten" type="button" class="btn btn-sec" style="padding:4px 10px; font-size:0.74rem; display:none;" onclick="openTightenEdit()">✏️ Edit (Tighten Only)</button>
+            </div>
+            <div class="receipt-row"><span>SL Per Lot</span><strong id="rec-sl" class="mono">₹300</strong></div>
             <div class="receipt-row"><span>Daily Loss Limit</span><strong id="rec-dll" class="mono">₹3,000</strong></div>
             <div class="receipt-row"><span>Max Trades / Day</span><strong id="rec-max" class="mono">3</strong></div>
-            <div class="receipt-row"><span>Auto-Lock 09:15 IST</span><strong id="rec-auto">ON</strong></div>
+            <div class="receipt-row"><span>Lock Editing in Market Hours</span><strong id="rec-auto">ON</strong></div>
             <div class="receipt-row"><span>Block Averaging Down</span><strong id="rec-avg">ON</strong></div>
-            <div style="margin-top:8px; font-size:0.74rem; color:var(--muted);">No reset or limit increase is permitted until 08:00 IST tomorrow.</div>
+            <div id="rec-note" style="margin-top:8px; font-size:0.74rem; color:var(--muted);">No reset or limit increase is permitted until 08:00 IST tomorrow.</div>
           </div>
 
           <div id="rules-form">
@@ -502,7 +505,7 @@
               <input id="max_trades_per_day" class="mono" type="number" min="1" step="1" value="3" />
             </div>
             <div class="toggle-row">
-              <div><span>Auto-Lock at Market Open</span><small>Locks automatically at 09:15 IST</small></div>
+              <div><span>Don't let me edit during market hours</span><small>Auto-locks at 09:15 IST &amp; blocks edits until 15:30 IST</small></div>
               <label class="switch"><input id="auto_lock_at_open" type="checkbox" checked /><span class="slider"></span></label>
             </div>
             <div class="toggle-row">
@@ -561,6 +564,6 @@
     </aside>
   </div>
 
-  <script src="/app.js?v=5"></script>
+  <script src="/app.js?v=6"></script>
 </body>
 </html>

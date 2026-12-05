@@ -1,4 +1,5 @@
 let currentState = "SETUP";
+let editingTighten = false;
 let ws = null;
 
 function applyTheme(theme) {
@@ -132,21 +133,45 @@ function applyStatus(data) {
     balEl.textContent = data.account_balance != null ? formatINR(data.account_balance) : "Connect broker to fetch";
   }
   const isLocked = data.state !== "SETUP";
-  document.getElementById("locked-receipt").style.display = isLocked ? "block" : "none";
-  document.getElementById("rules-form").style.display = isLocked ? "none" : "block";
+  const nowIst = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+  const mins = nowIst.getHours() * 60 + nowIst.getMinutes();
+  const inMarketHours = mins >= (9 * 60 + 15) && mins <= (15 * 60 + 30);
+  const marketEditBlocked = data.state === "BREACHED_LOCKED" || (data.state === "LOCKED" && data.rules.auto_lock_at_open && inMarketHours);
+
+  if (marketEditBlocked || data.state === "SETUP") {
+    editingTighten = false;
+  }
+
+  document.getElementById("locked-receipt").style.display = isLocked && !editingTighten ? "block" : "none";
+  document.getElementById("rules-form").style.display = !isLocked || editingTighten ? "block" : "none";
+
+  const editBtn = document.getElementById("btn-edit-tighten");
+  if (editBtn) {
+    editBtn.style.display = data.state === "LOCKED" && !marketEditBlocked ? "inline-flex" : "none";
+  }
+
   if (isLocked) {
     document.getElementById("rec-sl").textContent = `₹${Number(data.rules.sl_per_lot).toLocaleString("en-IN")}`;
     document.getElementById("rec-dll").textContent = `₹${Number(data.rules.daily_loss_limit).toLocaleString("en-IN")}`;
     document.getElementById("rec-max").textContent = String(data.rules.max_trades_per_day);
     document.getElementById("rec-auto").textContent = data.rules.auto_lock_at_open ? "ON" : "OFF";
     document.getElementById("rec-avg").textContent = data.rules.block_averaging_down ? "ON" : "OFF";
-  } else {
+    const noteEl = document.getElementById("rec-note");
+    if (noteEl) {
+      noteEl.textContent = marketEditBlocked
+        ? "🔒 Market-hours edit lock is active. No edits permitted until 15:30 IST / 08:00 IST tomorrow."
+        : "Tighten-only mode available (can lower limits, never increase or reset).";
+    }
+  }
+
+  if (!isLocked || editingTighten) {
     ["sl_per_lot", "daily_loss_limit", "max_trades_per_day", "auto_lock_at_open", "block_averaging_down"].forEach((id) => {
       const el = document.getElementById(id);
       if (!el || document.activeElement === el) return;
       if (el.type === "checkbox") el.checked = Boolean(data.rules[id]);
       else el.value = data.rules[id];
     });
+    document.getElementById("btn-lock-rules").style.display = isLocked ? "none" : "inline-flex";
   }
 
   // Open Positions Panel
@@ -268,6 +293,11 @@ async function sendTestPing() {
   msg.textContent = res.ok ? "Telegram test ping sent!" : `Error: ${body.detail}`;
 }
 
+function openTightenEdit() {
+  editingTighten = true;
+  fetchStatus();
+}
+
 async function saveRules() {
   const msg = document.getElementById("rules-msg");
   const payload = {
@@ -283,7 +313,14 @@ async function saveRules() {
     body: JSON.stringify(payload),
   });
   const body = await res.json();
-  msg.textContent = res.ok ? "Rules saved." : `Blocked: ${body.detail}`;
+  if (res.ok) {
+    editingTighten = false;
+    msg.style.color = "var(--green)";
+    msg.textContent = "Rules saved.";
+  } else {
+    msg.style.color = "var(--red)";
+    msg.textContent = `Blocked: ${body.detail}`;
+  }
   await fetchStatus();
 }
 

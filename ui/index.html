@@ -485,17 +485,17 @@
                 <div style="font-size:0.7rem; color:var(--muted); text-transform:uppercase; font-weight:700;">Account Balance</div>
                 <strong id="rules-balance" class="mono" style="font-size:0.95rem;">—</strong>
               </div>
-              <button type="button" class="btn btn-sec" style="padding:5px 10px; font-size:0.74rem;" onclick="autoSizeRules()">⚡ Auto-Size (10%)</button>
+              <button type="button" class="btn btn-sec" style="padding:5px 10px; font-size:0.74rem;" onclick="autoSizeRules()">⚡ Auto-Size (15% / 5%)</button>
             </div>
             <div class="form-group">
-              <label>SL Per Lot (Default 1% of Fund • 10% of Daily Limit)</label>
+              <label>SL Per Lot (Default 5% of Account Fund)</label>
               <div class="input-wrap">
                 <span class="input-prefix">₹</span>
                 <input id="sl_per_lot" class="has-prefix mono" type="number" min="1" step="50" value="300" />
               </div>
             </div>
             <div class="form-group">
-              <label>Daily Loss Limit (Default 10% of Account Fund)</label>
+              <label>Daily Loss Limit (Default 15% of Account Fund)</label>
               <div class="input-wrap">
                 <span class="input-prefix">₹</span>
                 <input id="daily_loss_limit" class="has-prefix mono" type="number" min="1" step="100" value="3000" />
@@ -571,6 +571,6 @@
     </aside>
   </div>
 
-  <script src="/app.js?v=8"></script>
+  <script src="/app.js?v=9"></script>
 </body>
 </html>

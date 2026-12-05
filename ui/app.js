@@ -358,7 +358,7 @@ async function autoSizeRules() {
   const body = await res.json();
   if (res.ok) {
     msg.style.color = "var(--green)";
-    msg.textContent = `Auto-sized from balance (${formatINR(body.account_balance)}): 10% Daily Limit & SL/Lot.`;
+    msg.textContent = `Auto-sized from balance (${formatINR(body.account_balance)}): 15% Daily Limit & 5% SL/Lot.`;
     await fetchStatus();
   } else {
     msg.style.color = "var(--red)";

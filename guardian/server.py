@@ -62,6 +62,20 @@ class EngineOrderEvent(BaseModel):
     price: float = 0.0
 
 
+def _compute_auto_sized_rules(balance: float, current_rules: RiskRules) -> RiskRules:
+    """Compute default rules from account fund: 15% Daily Limit, 5% SL/Lot, 1 lot per 25k."""
+    daily_limit = max(500.0, round(balance * 0.15, -1))
+    sl_per_lot = max(100.0, round(balance * 0.05, -1))
+    max_lots = max(1, int(balance // 25000))
+    return current_rules.model_copy(
+        update={
+            "daily_loss_limit": daily_limit,
+            "sl_per_lot": sl_per_lot,
+            "max_lots_per_trade": max_lots,
+        }
+    )
+
+
 class GuardianRuntime:
     """Holds all live standalone guardian components."""
 
@@ -135,18 +149,7 @@ class GuardianRuntime:
             self.account_balance = balance
             snap = self.state_lock.get_snapshot()
             if balance and balance > 0 and snap.state == GuardianState.SETUP and not self.rules_customized:
-                daily_limit = max(500.0, round(balance * 0.10, -1))
-                sl_per_lot = max(100.0, round(daily_limit * 0.10, -1))
-                max_lots = max(1, int(balance // 25000))
-                self.state_lock.update_rules(
-                    snap.rules.model_copy(
-                        update={
-                            "daily_loss_limit": daily_limit,
-                            "sl_per_lot": sl_per_lot,
-                            "max_lots_per_trade": max_lots,
-                        }
-                    )
-                )
+                self.state_lock.update_rules(_compute_auto_sized_rules(balance, snap.rules))
             await adapter.start_stream(on_update=self.monitor.evaluate_once)
 
     async def _telegram_status_text(self) -> str:
@@ -319,18 +322,7 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
         rt.account_balance = balance
         snap = rt.state_lock.get_snapshot()
         if balance and balance > 0 and snap.state == GuardianState.SETUP and not rt.rules_customized:
-            daily_limit = max(500.0, round(balance * 0.10, -1))
-            sl_per_lot = max(100.0, round(daily_limit * 0.10, -1))
-            max_lots = max(1, int(balance // 25000))
-            rt.state_lock.update_rules(
-                snap.rules.model_copy(
-                    update={
-                        "daily_loss_limit": daily_limit,
-                        "sl_per_lot": sl_per_lot,
-                        "max_lots_per_trade": max_lots,
-                    }
-                )
-            )
+            rt.state_lock.update_rules(_compute_auto_sized_rules(balance, snap.rules))
 
         await adapter.start_stream(on_update=rt.monitor.evaluate_once)
         await rt.monitor.evaluate_once()
@@ -361,7 +353,7 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
 
     @app.post("/api/rules/auto-size")
     async def auto_size_rules():
-        """Fetch live broker balance and set 10% daily loss limit & ~10% SL per lot (SETUP only)."""
+        """Fetch live broker balance and set 15% daily loss limit & 5% SL per lot (SETUP only)."""
         snap = rt.state_lock.get_snapshot()
         if snap.state != GuardianState.SETUP:
             raise HTTPException(status_code=403, detail="Cannot auto-size rules once session is locked.")
@@ -369,18 +361,7 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
         if balance is None or balance <= 0:
             raise HTTPException(status_code=400, detail="Broker balance unavailable. Connect Kotak Neo first.")
         rt.account_balance = balance
-        daily_limit = max(500.0, round(balance * 0.10, -1))
-        sl_per_lot = max(100.0, round(daily_limit * 0.10, -1))
-        max_lots = max(1, int(balance // 25000))
-        updated = rt.state_lock.update_rules(
-            snap.rules.model_copy(
-                update={
-                    "daily_loss_limit": daily_limit,
-                    "sl_per_lot": sl_per_lot,
-                    "max_lots_per_trade": max_lots,
-                }
-            )
-        )
+        updated = rt.state_lock.update_rules(_compute_auto_sized_rules(balance, snap.rules))
         return {"account_balance": balance, "rules": updated.rules.model_dump()}
 
     @app.post("/api/lock")

@@ -315,6 +315,16 @@ function openTightenEdit() {
   fetchStatus();
 }
 
+function recalcSlPerLot() {
+  if (currentState !== "SETUP") return;
+  const dll = Number(document.getElementById("daily_loss_limit").value);
+  const trades = Math.max(1, Number(document.getElementById("max_trades_per_day").value));
+  if (dll > 0 && trades > 0) {
+    const sl = Math.max(100, Math.round(dll / trades / 10) * 10);
+    document.getElementById("sl_per_lot").value = sl;
+  }
+}
+
 async function saveRules() {
   const msg = document.getElementById("rules-msg");
   const payload = {

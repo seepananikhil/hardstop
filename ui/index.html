@@ -488,7 +488,7 @@
               <button type="button" class="btn btn-sec" style="padding:5px 10px; font-size:0.74rem;" onclick="autoSizeRules()">⚡ Auto-Size (15% / 5%)</button>
             </div>
             <div class="form-group">
-              <label>SL Per Lot (Default 5% of Account Fund)</label>
+              <label>SL Per Lot (Auto: Daily Limit ÷ Max Trades)</label>
               <div class="input-wrap">
                 <span class="input-prefix">₹</span>
                 <input id="sl_per_lot" class="has-prefix mono" type="number" min="1" step="50" value="300" />
@@ -498,13 +498,13 @@
               <label>Daily Loss Limit (Default 15% of Account Fund)</label>
               <div class="input-wrap">
                 <span class="input-prefix">₹</span>
-                <input id="daily_loss_limit" class="has-prefix mono" type="number" min="1" step="100" value="3000" />
+                <input id="daily_loss_limit" class="has-prefix mono" type="number" min="1" step="100" value="3000" oninput="recalcSlPerLot()" />
               </div>
             </div>
             <div class="form-grid">
               <div class="form-group">
                 <label>Max Trades Per Day</label>
-                <input id="max_trades_per_day" class="mono" type="number" min="1" step="1" value="3" />
+                <input id="max_trades_per_day" class="mono" type="number" min="1" step="1" value="3" oninput="recalcSlPerLot()" />
               </div>
               <div class="form-group">
                 <label>Max Lots / Trade (1 per ₹25k)</label>
@@ -571,6 +571,6 @@
     </aside>
   </div>
 
-  <script src="/app.js?v=9"></script>
+  <script src="/app.js?v=10"></script>
 </body>
 </html>

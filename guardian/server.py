@@ -63,9 +63,10 @@ class EngineOrderEvent(BaseModel):
 
 
 def _compute_auto_sized_rules(balance: float, current_rules: RiskRules) -> RiskRules:
-    """Compute default rules from account fund: 15% Daily Limit, 5% SL/Lot, 1 lot per 25k."""
+    """Compute default rules from account fund: 15% Daily Limit, SL/Lot = Daily Limit / Max Trades, 1 lot per 25k."""
     daily_limit = max(500.0, round(balance * 0.15, -1))
-    sl_per_lot = max(100.0, round(balance * 0.05, -1))
+    trades = max(1, int(current_rules.max_trades_per_day))
+    sl_per_lot = max(100.0, round((daily_limit / trades), -1))
     max_lots = max(1, int(balance // 25000))
     return current_rules.model_copy(
         update={

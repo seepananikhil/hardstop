@@ -56,13 +56,13 @@ class KotakNeoAdapter(BrokerAdapter):
         self.last_error: str = ""
         self._path_prefix: str = "/Orders/2.0"
         self._client: Optional[httpx.AsyncClient] = None
+        self._ws_task: Optional[asyncio.Task] = None
 
     def _ep(self, quick_path: str) -> str:
         """Build endpoint path without duplicating /Orders/2.0 if base_url already includes it."""
         if self.base_url.endswith("/Orders/2.0"):
             return quick_path
         return f"{self._path_prefix}{quick_path}"
-        self._ws_task: Optional[asyncio.Task] = None
 
     def _headers(self) -> dict[str, str]:
         headers = {

@@ -480,13 +480,25 @@ function getWeeklyExpiries(sym) {
 
 let qsIndex = "NIFTY";
 
-function setQsIndex(sym) {
+async function setQsIndex(sym) {
   qsIndex = sym;
   document.getElementById("qs-btn-nifty").classList.toggle("active", sym === "NIFTY");
   document.getElementById("qs-btn-sensex").classList.toggle("active", sym === "SENSEX");
   document.getElementById("qs_strike").value = sym === "SENSEX" ? 82000 : 25250;
   const sel = document.getElementById("qs_expiry");
   sel.innerHTML = getWeeklyExpiries(sym).map((e) => `<option value="${e}">${e}</option>`).join("");
+  const badge = document.getElementById("qs-spot-badge");
+  if (badge) badge.textContent = "Spot: ...";
+  try {
+    const res = await fetch(`/api/market/spot?index=${sym}`);
+    if (res.ok && qsIndex === sym) {
+      const d = await res.json();
+      if (d.atm) document.getElementById("qs_strike").value = d.atm;
+      if (badge) badge.textContent = d.spot ? `Spot: ${Number(d.spot).toLocaleString("en-IN")}` : "ATM";
+    }
+  } catch (e) {
+    if (badge) badge.textContent = "ATM";
+  }
 }
 
 function toggleScalpWidget() {

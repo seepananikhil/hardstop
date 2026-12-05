@@ -643,7 +643,10 @@
   <div id="scalp-widget" class="scalp-float">
     <div id="scalp-drag-handle" class="scalp-float-head">
       <span>⋮⋮ ⚡ Quick Scalp</span>
-      <button id="scalp-collapse-btn" type="button" class="btn btn-sec" style="padding:2px 8px; font-size:0.72rem;" onclick="toggleScalpWidget()">—</button>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <span id="qs-spot-badge" class="mono" style="font-size:0.7rem; color:var(--muted); font-weight:500;">Spot: —</span>
+        <button id="scalp-collapse-btn" type="button" class="btn btn-sec" style="padding:2px 8px; font-size:0.72rem;" onclick="toggleScalpWidget()">—</button>
+      </div>
     </div>
     <div class="scalp-float-body">
       <div class="scalp-seg">
@@ -667,6 +670,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=15"></script>
+  <script src="/app.js?v=16"></script>
 </body>
 </html>

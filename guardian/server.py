@@ -148,6 +148,7 @@ class GuardianRuntime:
         self.ws_clients: set[WebSocket] = set()
         self.account_balance: Optional[float] = None
         self.rules_customized: bool = False
+        self._spot_cache: dict[str, tuple[float, float]] = {}  # index -> (ts, spot)
         self.monitor = GuardianMonitor(
             broker=self.broker,
             state_lock=self.state_lock,
@@ -521,6 +522,43 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
 
         await rt.monitor.evaluate_once()
         return {"success": True, "symbol": symbol, "quantity": qty, "order_id": res.order_id}
+
+    @app.get("/api/market/spot")
+    async def get_market_spot(index: str = "NIFTY"):
+        """Lightweight live spot & ATM strike lookup (cached 30s)."""
+        import time
+        import httpx
+
+        idx = index.strip().upper()
+        is_sx = idx == "SENSEX"
+        step = 100 if is_sx else 50
+        now_ts = time.time()
+        cached = rt._spot_cache.get(idx)
+        if cached and (now_ts - cached[0]) < 30.0:
+            spot = cached[1]
+            return {"index": idx, "spot": spot, "atm": int(round(spot / step) * step)}
+
+        ticker = "%5EBSESN" if is_sx else "%5ENSEI"
+        spot = 0.0
+        try:
+            async with httpx.AsyncClient(timeout=3.0) as client:
+                r = await client.get(
+                    f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=1d",
+                    headers={"User-Agent": "Mozilla/5.0"},
+                )
+                if r.status_code == 200:
+                    meta = r.json()["chart"]["result"][0]["meta"]
+                    spot = float(meta.get("regularMarketPrice") or meta.get("previousClose") or 0)
+        except Exception:
+            pass
+
+        if spot > 0:
+            rt._spot_cache[idx] = (now_ts, spot)
+            atm = int(round(spot / step) * step)
+            return {"index": idx, "spot": round(spot, 2), "atm": atm}
+
+        fallback = 82000 if is_sx else 25250
+        return {"index": idx, "spot": None, "atm": fallback}
 
     # --- External Trading Engine Hooks ---
     @app.get("/api/engine/pre-trade-check")

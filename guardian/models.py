@@ -24,6 +24,7 @@ class RiskRules(BaseModel):
     sl_per_lot: float = Field(gt=0, description="Max allowed loss per single option lot (INR)")
     daily_loss_limit: float = Field(gt=0, description="Hard MTM drawdown ceiling for the day (INR)")
     max_trades_per_day: int = Field(ge=1, description="Hard cap on executed entry trades per day")
+    max_lots_per_trade: int = Field(default=1, ge=1, description="Max allowed lots per position/trade (1 per 25k)")
     auto_lock_at_open: bool = Field(default=True, description="Auto-lock at 09:15 IST")
     block_averaging_down: bool = Field(
         default=True,

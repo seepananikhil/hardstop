@@ -16,6 +16,7 @@ DEFAULT_RULES = RiskRules(
     sl_per_lot=300.0,
     daily_loss_limit=3000.0,
     max_trades_per_day=3,
+    max_lots_per_trade=1,
     auto_lock_at_open=True,
     block_averaging_down=True,
 )
@@ -43,6 +44,7 @@ class GuardianDatabase:
                     sl_per_lot REAL NOT NULL,
                     daily_loss_limit REAL NOT NULL,
                     max_trades_per_day INTEGER NOT NULL,
+                    max_lots_per_trade INTEGER NOT NULL DEFAULT 1,
                     auto_lock_at_open INTEGER NOT NULL,
                     block_averaging_down INTEGER NOT NULL,
                     trades_used INTEGER NOT NULL DEFAULT 0,
@@ -91,6 +93,9 @@ class GuardianDatabase:
                 )
                 """
             )
+            cols = {r[1] for r in cur.execute("PRAGMA table_info(daily_sessions)").fetchall()}
+            if "max_lots_per_trade" not in cols:
+                cur.execute("ALTER TABLE daily_sessions ADD COLUMN max_lots_per_trade INTEGER NOT NULL DEFAULT 1")
             self._conn.commit()
 
     def close(self) -> None:
@@ -133,9 +138,9 @@ class GuardianDatabase:
                 """
                 INSERT INTO daily_sessions (
                     session_date, state, sl_per_lot, daily_loss_limit,
-                    max_trades_per_day, auto_lock_at_open, block_averaging_down,
+                    max_trades_per_day, max_lots_per_trade, auto_lock_at_open, block_averaging_down,
                     trades_used, broker_name, telegram_bot_token, telegram_chat_id, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
                 """,
                 (
                     session_date,
@@ -143,6 +148,7 @@ class GuardianDatabase:
                     DEFAULT_RULES.sl_per_lot,
                     DEFAULT_RULES.daily_loss_limit,
                     DEFAULT_RULES.max_trades_per_day,
+                    DEFAULT_RULES.max_lots_per_trade,
                     int(DEFAULT_RULES.auto_lock_at_open),
                     int(DEFAULT_RULES.block_averaging_down),
                     broker_name,
@@ -164,6 +170,7 @@ class GuardianDatabase:
                     sl_per_lot = ?,
                     daily_loss_limit = ?,
                     max_trades_per_day = ?,
+                    max_lots_per_trade = ?,
                     auto_lock_at_open = ?,
                     block_averaging_down = ?,
                     trades_used = ?,
@@ -183,6 +190,7 @@ class GuardianDatabase:
                     snapshot.rules.sl_per_lot,
                     snapshot.rules.daily_loss_limit,
                     snapshot.rules.max_trades_per_day,
+                    snapshot.rules.max_lots_per_trade,
                     int(snapshot.rules.auto_lock_at_open),
                     int(snapshot.rules.block_averaging_down),
                     snapshot.trades_used,
@@ -265,6 +273,7 @@ class GuardianDatabase:
                 sl_per_lot=float(row["sl_per_lot"]),
                 daily_loss_limit=float(row["daily_loss_limit"]),
                 max_trades_per_day=int(row["max_trades_per_day"]),
+                max_lots_per_trade=int(row["max_lots_per_trade"]),
                 auto_lock_at_open=bool(row["auto_lock_at_open"]),
                 block_averaging_down=bool(row["block_averaging_down"]),
             ),

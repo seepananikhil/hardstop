@@ -137,8 +137,15 @@ class GuardianRuntime:
             if balance and balance > 0 and snap.state == GuardianState.SETUP and not self.rules_customized:
                 daily_limit = max(500.0, round(balance * 0.10, -1))
                 sl_per_lot = max(100.0, round(daily_limit * 0.10, -1))
+                max_lots = max(1, int(balance // 25000))
                 self.state_lock.update_rules(
-                    snap.rules.model_copy(update={"daily_loss_limit": daily_limit, "sl_per_lot": sl_per_lot})
+                    snap.rules.model_copy(
+                        update={
+                            "daily_loss_limit": daily_limit,
+                            "sl_per_lot": sl_per_lot,
+                            "max_lots_per_trade": max_lots,
+                        }
+                    )
                 )
             await adapter.start_stream(on_update=self.monitor.evaluate_once)
 
@@ -291,9 +298,14 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
         if balance and balance > 0 and snap.state == GuardianState.SETUP and not rt.rules_customized:
             daily_limit = max(500.0, round(balance * 0.10, -1))
             sl_per_lot = max(100.0, round(daily_limit * 0.10, -1))
+            max_lots = max(1, int(balance // 25000))
             rt.state_lock.update_rules(
                 snap.rules.model_copy(
-                    update={"daily_loss_limit": daily_limit, "sl_per_lot": sl_per_lot}
+                    update={
+                        "daily_loss_limit": daily_limit,
+                        "sl_per_lot": sl_per_lot,
+                        "max_lots_per_trade": max_lots,
+                    }
                 )
             )
 
@@ -336,8 +348,15 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
         rt.account_balance = balance
         daily_limit = max(500.0, round(balance * 0.10, -1))
         sl_per_lot = max(100.0, round(daily_limit * 0.10, -1))
+        max_lots = max(1, int(balance // 25000))
         updated = rt.state_lock.update_rules(
-            snap.rules.model_copy(update={"daily_loss_limit": daily_limit, "sl_per_lot": sl_per_lot})
+            snap.rules.model_copy(
+                update={
+                    "daily_loss_limit": daily_limit,
+                    "sl_per_lot": sl_per_lot,
+                    "max_lots_per_trade": max_lots,
+                }
+            )
         )
         return {"account_balance": balance, "rules": updated.rules.model_dump()}
 

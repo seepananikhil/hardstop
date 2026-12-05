@@ -473,6 +473,7 @@
             <div class="receipt-row"><span>SL Per Lot</span><strong id="rec-sl" class="mono">₹300</strong></div>
             <div class="receipt-row"><span>Daily Loss Limit</span><strong id="rec-dll" class="mono">₹3,000</strong></div>
             <div class="receipt-row"><span>Max Trades / Day</span><strong id="rec-max" class="mono">3</strong></div>
+            <div class="receipt-row"><span>Max Lots / Trade</span><strong id="rec-lots" class="mono">1</strong></div>
             <div class="receipt-row"><span>Lock Editing in Market Hours</span><strong id="rec-auto">ON</strong></div>
             <div class="receipt-row"><span>Block Averaging Down</span><strong id="rec-avg">ON</strong></div>
             <div id="rec-note" style="margin-top:8px; font-size:0.74rem; color:var(--muted);">No reset or limit increase is permitted until 08:00 IST tomorrow.</div>
@@ -500,9 +501,15 @@
                 <input id="daily_loss_limit" class="has-prefix mono" type="number" min="1" step="100" value="3000" />
               </div>
             </div>
-            <div class="form-group">
-              <label>Max Trades Per Day</label>
-              <input id="max_trades_per_day" class="mono" type="number" min="1" step="1" value="3" />
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Max Trades Per Day</label>
+                <input id="max_trades_per_day" class="mono" type="number" min="1" step="1" value="3" />
+              </div>
+              <div class="form-group">
+                <label>Max Lots / Trade (1 per ₹25k)</label>
+                <input id="max_lots_per_trade" class="mono" type="number" min="1" step="1" value="1" />
+              </div>
             </div>
             <div class="toggle-row">
               <div><span>Don't let me edit during market hours</span><small>Auto-locks at 09:15 IST &amp; blocks edits until 15:30 IST</small></div>
@@ -564,6 +571,6 @@
     </aside>
   </div>
 
-  <script src="/app.js?v=6"></script>
+  <script src="/app.js?v=7"></script>
 </body>
 </html>

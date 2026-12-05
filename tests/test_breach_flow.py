@@ -27,6 +27,7 @@ def test_global_hard_stop_and_post_breach_guard(tmp_path):
             sl_per_lot=2000.0,
             daily_loss_limit=3000.0,
             max_trades_per_day=3,
+            max_lots_per_trade=5,
             auto_lock_at_open=True,
             block_averaging_down=True,
         )
@@ -74,7 +75,7 @@ def test_global_hard_stop_and_post_breach_guard(tmp_path):
 def test_averaging_down_blocked(tmp_path):
     db = GuardianDatabase(str(tmp_path / "avg_down.db"))
     lock = StateLockManager(db, clock=lambda: datetime(2026, 12, 5, 10, 15, tzinfo=IST))
-    lock.update_rules(RiskRules(sl_per_lot=2000.0, daily_loss_limit=5000.0, max_trades_per_day=5, block_averaging_down=True))
+    lock.update_rules(RiskRules(sl_per_lot=2000.0, daily_loss_limit=5000.0, max_trades_per_day=5, max_lots_per_trade=5, block_averaging_down=True))
     lock.lock_session("Armed")
 
     broker = MockBrokerAdapter()

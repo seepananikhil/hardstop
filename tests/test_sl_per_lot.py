@@ -24,6 +24,7 @@ def test_dynamic_sl_scaling_by_lot_size(tmp_path):
             sl_per_lot=500.0,
             daily_loss_limit=5000.0,
             max_trades_per_day=5,
+            max_lots_per_trade=5,
             auto_lock_at_open=True,
             block_averaging_down=True,
         )

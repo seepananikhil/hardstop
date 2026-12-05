@@ -119,13 +119,13 @@ function applyStatus(data) {
 
   // Hero KPI 4: Risk Guardrails
   const triggerEvents = (data.events || []).filter((e) =>
-    ["PER_LOT_SL_TRIGGERED", "AVERAGING_DOWN_BLOCKED", "HARD_STOP_EXECUTED", "POST_BREACH_GUARD"].includes(e.event_type)
+    ["PER_LOT_SL_TRIGGERED", "AVERAGING_DOWN_BLOCKED", "MAX_LOTS_EXCEEDED", "HARD_STOP_EXECUTED", "POST_BREACH_GUARD"].includes(e.event_type)
   );
   const trigEl = document.getElementById("kpi-triggers");
   trigEl.textContent = `${triggerEvents.length} Trigger${triggerEvents.length === 1 ? "" : "s"}`;
   trigEl.className = `kpi-val mono ${triggerEvents.length > 0 ? "red" : ""}`;
   document.getElementById("kpi-guard-sub").textContent =
-    `SL: ₹${Number(data.rules.sl_per_lot).toLocaleString("en-IN")}/lot • Auto-Lock ${data.rules.auto_lock_at_open ? "ON" : "OFF"}`;
+    `SL: ₹${Number(data.rules.sl_per_lot).toLocaleString("en-IN")}/lot • Max ${data.rules.max_lots_per_trade || 1}L/trade`;
 
   // Drawer Rules Form vs Read-Only Receipt
   const balEl = document.getElementById("rules-balance");
@@ -154,6 +154,7 @@ function applyStatus(data) {
     document.getElementById("rec-sl").textContent = `₹${Number(data.rules.sl_per_lot).toLocaleString("en-IN")}`;
     document.getElementById("rec-dll").textContent = `₹${Number(data.rules.daily_loss_limit).toLocaleString("en-IN")}`;
     document.getElementById("rec-max").textContent = String(data.rules.max_trades_per_day);
+    document.getElementById("rec-lots").textContent = String(data.rules.max_lots_per_trade || 1);
     document.getElementById("rec-auto").textContent = data.rules.auto_lock_at_open ? "ON" : "OFF";
     document.getElementById("rec-avg").textContent = data.rules.block_averaging_down ? "ON" : "OFF";
     const noteEl = document.getElementById("rec-note");
@@ -165,7 +166,7 @@ function applyStatus(data) {
   }
 
   if (!isLocked || editingTighten) {
-    ["sl_per_lot", "daily_loss_limit", "max_trades_per_day", "auto_lock_at_open", "block_averaging_down"].forEach((id) => {
+    ["sl_per_lot", "daily_loss_limit", "max_trades_per_day", "max_lots_per_trade", "auto_lock_at_open", "block_averaging_down"].forEach((id) => {
       const el = document.getElementById(id);
       if (!el || document.activeElement === el) return;
       if (el.type === "checkbox") el.checked = Boolean(data.rules[id]);
@@ -304,6 +305,7 @@ async function saveRules() {
     sl_per_lot: Number(document.getElementById("sl_per_lot").value),
     daily_loss_limit: Number(document.getElementById("daily_loss_limit").value),
     max_trades_per_day: Number(document.getElementById("max_trades_per_day").value),
+    max_lots_per_trade: Number(document.getElementById("max_lots_per_trade").value),
     auto_lock_at_open: document.getElementById("auto_lock_at_open").checked,
     block_averaging_down: document.getElementById("block_averaging_down").checked,
   };

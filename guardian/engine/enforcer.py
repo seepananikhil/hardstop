@@ -79,6 +79,28 @@ class RiskEnforcer:
             )
         return res
 
+    async def square_off_max_lots(self, position: Position, max_lots: int) -> OrderResult:
+        """Auto-exit a position that exceeds Max Lots Per Trade."""
+        snap = self.state_lock.get_snapshot()
+        lots = position.num_lots
+        res = await self.broker.square_off_position(position)
+        if res.order_id:
+            self.enforcer_order_ids.add(res.order_id)
+
+        self.state_lock.db.log_event(
+            snap.session_date,
+            "MAX_LOTS_EXCEEDED",
+            f"Auto-exited {lots:.2f} lots @ ₹{res.exit_price:.2f} (exceeded Max {max_lots} lots/trade)",
+            symbol=position.symbol,
+        )
+        if self.notifier:
+            await self.notifier.send_custom_alert(
+                snap,
+                f"🛑 *MAX LOTS PER TRADE EXCEEDED*\nSymbol: `{position.symbol}`\n"
+                f"Position `{lots:.2f}` lots exceeded limit `{max_lots}` lots. Auto-exited @ ₹{res.exit_price:.2f}.",
+            )
+        return res
+
     async def trigger_hard_stop(
         self, reason: str, final_pnl: Optional[float] = None
     ) -> list[OrderResult]:

@@ -140,9 +140,14 @@ class GuardianMonitor:
                         snap, 50, daily_mtm, snap.rules.daily_loss_limit
                     )
 
-        # 6. Per-position checks: Block Averaging Down & Dynamic SL Per Lot
+        # 6. Per-position checks: Max Lots Per Trade, Block Averaging Down & Dynamic SL Per Lot
         for pos in positions:
             if not pos.is_open:
+                self._last_positions.pop(pos.symbol, None)
+                continue
+
+            if pos.num_lots > snap.rules.max_lots_per_trade:
+                await self.enforcer.square_off_max_lots(pos, snap.rules.max_lots_per_trade)
                 self._last_positions.pop(pos.symbol, None)
                 continue
 

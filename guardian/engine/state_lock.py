@@ -83,6 +83,10 @@ class StateLockManager:
                 raise RuleLooseningError(
                     f"Cannot increase Max Trades Per Day ({cur.max_trades_per_day} -> {new_rules.max_trades_per_day}) once locked."
                 )
+            if new_rules.max_lots_per_trade > cur.max_lots_per_trade:
+                raise RuleLooseningError(
+                    f"Cannot increase Max Lots Per Trade ({cur.max_lots_per_trade} -> {new_rules.max_lots_per_trade}) once locked."
+                )
             if cur.block_averaging_down and not new_rules.block_averaging_down:
                 raise RuleLooseningError(
                     "Cannot disable Block Averaging Down guardrail once locked."

@@ -9,8 +9,13 @@ Supports:
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
+import hmac
 import json
 import logging
+import struct
+import time
 from typing import Awaitable, Callable, Optional
 
 import httpx
@@ -20,6 +25,19 @@ from guardian.adapters.base import BrokerAdapter
 from guardian.models import Order, OrderResult, Position
 
 logger = logging.getLogger("hardstop.kotak_neo")
+
+
+def generate_totp(secret: str, interval: int = 30, digits: int = 6) -> str:
+    """Generate a standard RFC 6238 6-digit TOTP from a Base32 secret."""
+    cleaned = secret.strip().replace(" ", "").upper()
+    pad = (-len(cleaned)) % 8
+    key = base64.b32decode(cleaned + ("=" * pad), casefold=True)
+    counter = int(time.time()) // interval
+    msg = struct.pack(">Q", counter)
+    digest = hmac.new(key, msg, hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    code = (struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF) % (10**digits)
+    return str(code).zfill(digits)
 
 
 class KotakNeoAdapter(BrokerAdapter):
@@ -62,7 +80,15 @@ class KotakNeoAdapter(BrokerAdapter):
         mobile = str(credentials.get("mobile", "")).strip()
         ucc = str(credentials.get("ucc", "")).strip()
         mpin = str(credentials.get("mpin", "")).strip()
-        totp = str(credentials.get("totp", "")).strip()
+        totp_raw = str(credentials.get("totp", "")).strip()
+        totp_secret = str(credentials.get("totp_secret", "")).strip()
+
+        if totp_secret:
+            totp = generate_totp(totp_secret)
+        elif totp_raw and not (totp_raw.isdigit() and len(totp_raw) == 6):
+            totp = generate_totp(totp_raw)
+        else:
+            totp = totp_raw
         if credentials.get("base_url"):
             self.base_url = str(credentials["base_url"]).rstrip("/")
 

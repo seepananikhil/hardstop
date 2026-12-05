@@ -215,13 +215,16 @@ async function connectBroker() {
   msg.style.color = "var(--muted)";
   msg.textContent = "Connecting to Kotak Neo...";
   try {
+    const totpVal = document.getElementById("kotak_totp").value.trim();
+    const isSixDigit = /^\d{6}$/.test(totpVal);
     const payload = {
       broker: "kotak_neo",
       consumer_key: document.getElementById("consumer_key").value,
       mobile: document.getElementById("kotak_mobile").value,
       ucc: document.getElementById("kotak_ucc").value,
       mpin: document.getElementById("kotak_mpin").value,
-      totp: document.getElementById("kotak_totp").value,
+      totp: isSixDigit ? totpVal : "",
+      totp_secret: isSixDigit ? "" : totpVal,
     };
     const res = await fetch("/api/broker/connect", {
       method: "POST",

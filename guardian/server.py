@@ -44,6 +44,7 @@ class BrokerConnectRequest(BaseModel):
     ucc: str = ""
     mpin: str = ""
     totp: str = ""
+    totp_secret: str = ""
     base_url: str = "https://gw-napi.kotaksecurities.com"
 
 

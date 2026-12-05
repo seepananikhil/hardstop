@@ -468,17 +468,37 @@ function getWeeklyExpiries(sym) {
   const now = new Date();
   const ist = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + 19800000);
   const pastClose = ist.getHours() > 15 || (ist.getHours() === 15 && ist.getMinutes() >= 30);
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const days = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
   const out = [];
   for (let i = 0; i < 4; i++) {
     const d = new Date(ist);
     const diff = ((targetDay - d.getDay() + 7) % 7) + i * 7;
     d.setDate(d.getDate() + (diff === 0 && pastClose ? 7 : diff));
-    out.push(d.toISOString().slice(0, 10));
+    const val = d.toISOString().slice(0, 10);
+    const label = `${String(d.getDate()).padStart(2, "0")} ${months[d.getMonth()]} (${days[d.getDay()]})`;
+    out.push({ val, label });
   }
   return out;
 }
 
 let qsIndex = "NIFTY";
+
+function saveDefaultLots(val) {
+  const lots = Math.max(1, Number(val || 1));
+  localStorage.setItem("hardstop-default-lots", String(lots));
+  const qsLots = document.getElementById("qs_lots");
+  const ordLots = document.getElementById("ord_lots");
+  if (qsLots) qsLots.value = lots;
+  if (ordLots) ordLots.value = lots;
+}
+
+(function loadDefaultLots() {
+  const saved = Math.max(1, Number(localStorage.getItem("hardstop-default-lots") || 1));
+  const defEl = document.getElementById("default_scalp_lots");
+  if (defEl) defEl.value = saved;
+  saveDefaultLots(saved);
+})();
 
 async function setQsIndex(sym) {
   qsIndex = sym;
@@ -486,7 +506,7 @@ async function setQsIndex(sym) {
   document.getElementById("qs-btn-sensex").classList.toggle("active", sym === "SENSEX");
   document.getElementById("qs_strike").value = sym === "SENSEX" ? 82000 : 25250;
   const sel = document.getElementById("qs_expiry");
-  sel.innerHTML = getWeeklyExpiries(sym).map((e) => `<option value="${e}">${e}</option>`).join("");
+  sel.innerHTML = getWeeklyExpiries(sym).map((e) => `<option value="${e.val}">${e.label}</option>`).join("");
   const badge = document.getElementById("qs-spot-badge");
   if (badge) badge.textContent = "Spot: ...";
   try {
@@ -501,10 +521,13 @@ async function setQsIndex(sym) {
   }
 }
 
-function toggleScalpWidget() {
+function toggleScalpWidget(forceOpen) {
   const w = document.getElementById("scalp-widget");
-  const collapsed = w.classList.toggle("collapsed");
-  document.getElementById("scalp-collapse-btn").textContent = collapsed ? "+" : "—";
+  const isOpen = typeof forceOpen === "boolean" ? forceOpen : !w.classList.contains("open");
+  w.classList.toggle("open", isOpen);
+  if (isOpen) {
+    setQsIndex(qsIndex);
+  }
 }
 
 function stepQsStrike(dir) {

@@ -366,11 +366,29 @@
     /* Floating Draggable Quick Scalp Widget */
     .scalp-float {
       position: fixed; bottom: 20px; right: 24px; z-index: 60;
-      width: 340px; max-width: calc(100vw - 24px);
+      width: 356px; max-width: calc(100vw - 24px);
       background: var(--surface); border: 1px solid var(--border-strong);
       border-radius: 14px; box-shadow: 0 18px 48px rgba(0,0,0,0.55);
       overflow: hidden; backdrop-filter: blur(8px);
+      display: none;
     }
+    .scalp-float.open { display: block; }
+    select.clean-select {
+      appearance: none; -webkit-appearance: none;
+      background-color: var(--input-bg);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 9px center;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 6px 26px 6px 9px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+    }
+    select.clean-select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-glow); }
     .scalp-float-head {
       padding: 9px 13px; background: var(--surface-alt); border-bottom: 1px solid var(--border);
       display: flex; align-items: center; justify-content: space-between;
@@ -401,6 +419,7 @@
       <div class="topbar-right">
         <span id="broker-pill" class="pill warn"><span class="dot"></span><span>Broker: Disconnected</span></span>
         <span id="state-pill" class="pill warn" title="Daily rules status"><span class="dot"></span><span>SETUP</span></span>
+        <button type="button" class="btn btn-primary" onclick="toggleScalpWidget(true)">⚡ Quick Scalp</button>
         <button type="button" class="btn btn-sec" onclick="openDrawer('rules')">⚙️ Rules &amp; Broker</button>
         <button id="theme-toggle" type="button" class="btn btn-sec" onclick="toggleTheme()">☀️ Light</button>
       </div>
@@ -540,6 +559,10 @@
                 <input id="max_lots_per_trade" class="mono" type="number" min="1" step="1" value="1" oninput="markRulesDirty()" />
               </div>
             </div>
+            <div class="form-group">
+              <label>Default Scalp Lots (Pre-filled in Quick Scalp)</label>
+              <input id="default_scalp_lots" class="mono" type="number" min="1" step="1" value="1" oninput="saveDefaultLots(this.value)" />
+            </div>
             <div class="toggle-row">
               <div><span>Don't let me edit during market hours</span><small>Auto-locks at 09:15 IST &amp; blocks edits until 15:30 IST</small></div>
               <label class="switch"><input id="auto_lock_at_open" type="checkbox" checked onchange="markRulesDirty()" /><span class="slider"></span></label>
@@ -639,13 +662,13 @@
     </div>
   </div>
 
-  <!-- Floating Draggable Quick Scalp Widget -->
+  <!-- Floating Draggable Quick Scalp Widget (On Demand) -->
   <div id="scalp-widget" class="scalp-float">
     <div id="scalp-drag-handle" class="scalp-float-head">
       <span>⋮⋮ ⚡ Quick Scalp</span>
       <div style="display:flex; align-items:center; gap:6px;">
         <span id="qs-spot-badge" class="mono" style="font-size:0.7rem; color:var(--muted); font-weight:500;">Spot: —</span>
-        <button id="scalp-collapse-btn" type="button" class="btn btn-sec" style="padding:2px 8px; font-size:0.72rem;" onclick="toggleScalpWidget()">—</button>
+        <button type="button" class="btn btn-sec" style="padding:2px 8px; font-size:0.72rem;" onclick="toggleScalpWidget(false)">✕</button>
       </div>
     </div>
     <div class="scalp-float-body">
@@ -653,14 +676,14 @@
         <button id="qs-btn-nifty" type="button" class="active" onclick="setQsIndex('NIFTY')">NIFTY</button>
         <button id="qs-btn-sensex" type="button" onclick="setQsIndex('SENSEX')">SENSEX</button>
       </div>
-      <div style="display:grid; grid-template-columns:1.2fr 1.3fr 0.7fr; gap:6px; align-items:center;">
-        <select id="qs_expiry" style="background:var(--input-bg); border:1px solid var(--border); color:var(--text); border-radius:7px; padding:6px; font-size:0.75rem;"></select>
+      <div style="display:grid; grid-template-columns:1.25fr 1.3fr 0.65fr; gap:6px; align-items:center;">
+        <select id="qs_expiry" class="clean-select"></select>
         <div style="display:flex; align-items:center; gap:3px;">
           <button type="button" class="btn btn-sec" style="padding:5px 7px; font-size:0.74rem;" onclick="stepQsStrike(-1)">-</button>
           <input id="qs_strike" class="mono" type="number" value="25250" style="width:100%; background:var(--input-bg); border:1px solid var(--border); color:var(--text); border-radius:7px; padding:6px 4px; font-size:0.76rem; text-align:center;" />
           <button type="button" class="btn btn-sec" style="padding:5px 7px; font-size:0.74rem;" onclick="stepQsStrike(1)">+</button>
         </div>
-        <input id="qs_lots" class="mono" type="number" min="1" value="1" title="Lots" style="width:100%; background:var(--input-bg); border:1px solid var(--border); color:var(--text); border-radius:7px; padding:6px 4px; font-size:0.76rem; text-align:center;" />
+        <input id="qs_lots" class="mono" type="number" min="1" value="1" title="Default Lots" style="width:100%; background:var(--input-bg); border:1px solid var(--border); color:var(--text); border-radius:7px; padding:6px 4px; font-size:0.76rem; text-align:center;" />
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <button type="button" class="btn" style="background:var(--green); color:#fff; justify-content:center; padding:8px;" onclick="submitQuickScalp('CE')">🟢 BUY CE</button>
@@ -670,6 +693,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=16"></script>
+  <script src="/app.js?v=17"></script>
 </body>
 </html>

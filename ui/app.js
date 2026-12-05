@@ -127,6 +127,10 @@ function applyStatus(data) {
     `SL: ₹${Number(data.rules.sl_per_lot).toLocaleString("en-IN")}/lot • Auto-Lock ${data.rules.auto_lock_at_open ? "ON" : "OFF"}`;
 
   // Drawer Rules Form vs Read-Only Receipt
+  const balEl = document.getElementById("rules-balance");
+  if (balEl) {
+    balEl.textContent = data.account_balance != null ? formatINR(data.account_balance) : "Connect broker to fetch";
+  }
   const isLocked = data.state !== "SETUP";
   document.getElementById("locked-receipt").style.display = isLocked ? "block" : "none";
   document.getElementById("rules-form").style.display = isLocked ? "none" : "block";
@@ -289,6 +293,22 @@ async function lockRules() {
   const msg = document.getElementById("rules-msg");
   msg.textContent = res.ok ? "Rules locked for today!" : "Failed to lock rules.";
   await fetchStatus();
+}
+
+async function autoSizeRules() {
+  const msg = document.getElementById("rules-msg");
+  msg.style.color = "var(--muted)";
+  msg.textContent = "Fetching broker balance...";
+  const res = await fetch("/api/rules/auto-size", { method: "POST" });
+  const body = await res.json();
+  if (res.ok) {
+    msg.style.color = "var(--green)";
+    msg.textContent = `Auto-sized from balance (${formatINR(body.account_balance)}): 10% Daily Limit & SL/Lot.`;
+    await fetchStatus();
+  } else {
+    msg.style.color = "var(--red)";
+    msg.textContent = body.detail || "Could not auto-size.";
+  }
 }
 
 async function fetchStatus() {

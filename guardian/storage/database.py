@@ -13,7 +13,7 @@ from guardian.models import GuardianState, RiskRules, SessionSnapshot
 IST = ZoneInfo("Asia/Kolkata")
 
 DEFAULT_RULES = RiskRules(
-    sl_per_lot=500.0,
+    sl_per_lot=300.0,
     daily_loss_limit=3000.0,
     max_trades_per_day=3,
     auto_lock_at_open=True,

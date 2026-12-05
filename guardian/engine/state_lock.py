@@ -19,6 +19,7 @@ from guardian.storage.database import GuardianDatabase
 IST = ZoneInfo("Asia/Kolkata")
 DAILY_RESET_HOUR_IST = 8  # 08:00 IST daily rollover window
 MARKET_OPEN_TIME_IST = time(9, 15)
+MARKET_CLOSE_TIME_IST = time(15, 30)
 
 
 class RuleLooseningError(PermissionError):
@@ -93,6 +94,7 @@ class StateLockManager:
 
         snap.rules = new_rules
         self.db.save_session(snap)
+        self.db.set_config(f"rules_saved:{snap.session_date}", "1")
         self.db.log_event(
             snap.session_date,
             "RULES_UPDATED" if snap.state == GuardianState.SETUP else "RULES_TIGHTENED",
@@ -111,13 +113,16 @@ class StateLockManager:
         return snap
 
     def check_auto_lock_at_open(self) -> tuple[SessionSnapshot, bool]:
-        """Auto-lock at 09:15 IST if enabled and still in SETUP. Returns (snapshot, newly_locked)."""
+        """Auto-lock during market hours (09:15-15:30 IST) only after initial rules are saved."""
         snap = self.get_snapshot()
         if snap.state != GuardianState.SETUP or not snap.rules.auto_lock_at_open:
             return snap, False
 
+        if self.db.get_config(f"rules_saved:{snap.session_date}") != "1":
+            return snap, False
+
         now = self.now_ist()
-        if now.time() >= MARKET_OPEN_TIME_IST:
+        if MARKET_OPEN_TIME_IST <= now.time() <= MARKET_CLOSE_TIME_IST:
             locked = self.lock_session("Auto-locked at market open (09:15 IST)")
             return locked, True
         return snap, False

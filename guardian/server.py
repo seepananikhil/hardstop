@@ -89,6 +89,8 @@ class GuardianRuntime:
 
         self.enforcer = RiskEnforcer(self.broker, self.state_lock, self.notifier)
         self.ws_clients: set[WebSocket] = set()
+        self.account_balance: Optional[float] = None
+        self.rules_customized: bool = False
         self.monitor = GuardianMonitor(
             broker=self.broker,
             state_lock=self.state_lock,
@@ -123,6 +125,7 @@ class GuardianRuntime:
         return {
             "session_date": snap.session_date,
             "state": snap.state.value,
+            "account_balance": round(self.account_balance, 2) if self.account_balance is not None else None,
             "broker": {
                 "name": self.broker.name,
                 "connected": self.broker.is_connected(),
@@ -225,9 +228,23 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
         rt.broker = adapter
         rt.monitor.set_broker(adapter)
         rt.state_lock.set_broker_name(broker_name)
+
+        # Fetch account balance and auto-size default rules if still in SETUP and not yet customized
+        balance = await adapter.get_balance()
+        rt.account_balance = balance
+        snap = rt.state_lock.get_snapshot()
+        if balance and balance > 0 and snap.state == GuardianState.SETUP and not rt.rules_customized:
+            daily_limit = max(500.0, round(balance * 0.10, -1))
+            sl_per_lot = max(100.0, round(daily_limit * 0.10, -1))
+            rt.state_lock.update_rules(
+                snap.rules.model_copy(
+                    update={"daily_loss_limit": daily_limit, "sl_per_lot": sl_per_lot}
+                )
+            )
+
         await adapter.start_stream(on_update=rt.monitor.evaluate_once)
         await rt.monitor.evaluate_once()
-        return {"connected": True, "broker": broker_name}
+        return {"connected": True, "broker": broker_name, "account_balance": balance}
 
     @app.post("/api/telegram/config")
     async def configure_telegram(req: TelegramConfigRequest):
@@ -247,9 +264,27 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
     async def update_rules(rules: RiskRules):
         try:
             snap = rt.state_lock.update_rules(rules)
+            rt.rules_customized = True
             return {"state": snap.state.value, "rules": snap.rules.model_dump()}
         except (RuleLooseningError, SessionLockedError) as exc:
             raise HTTPException(status_code=403, detail=str(exc))
+
+    @app.post("/api/rules/auto-size")
+    async def auto_size_rules():
+        """Fetch live broker balance and set 10% daily loss limit & ~10% SL per lot (SETUP only)."""
+        snap = rt.state_lock.get_snapshot()
+        if snap.state != GuardianState.SETUP:
+            raise HTTPException(status_code=403, detail="Cannot auto-size rules once session is locked.")
+        balance = await rt.broker.get_balance()
+        if balance is None or balance <= 0:
+            raise HTTPException(status_code=400, detail="Broker balance unavailable. Connect Kotak Neo first.")
+        rt.account_balance = balance
+        daily_limit = max(500.0, round(balance * 0.10, -1))
+        sl_per_lot = max(100.0, round(daily_limit * 0.10, -1))
+        updated = rt.state_lock.update_rules(
+            snap.rules.model_copy(update={"daily_loss_limit": daily_limit, "sl_per_lot": sl_per_lot})
+        )
+        return {"account_balance": balance, "rules": updated.rules.model_dump()}
 
     @app.post("/api/lock")
     async def lock_rules():

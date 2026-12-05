@@ -41,6 +41,10 @@ class BrokerAdapter(ABC):
     async def get_daily_mtm(self) -> float:
         """Compute total daily MTM (realized + unrealized)."""
 
+    async def get_balance(self) -> Optional[float]:
+        """Fetch available cash/margin balance in INR, if supported."""
+        return None
+
     @abstractmethod
     async def cancel_all_open_orders(self) -> list[str]:
         """Cancel all pending/open orders. Returns list of cancelled order IDs."""
@@ -75,6 +79,10 @@ class MockBrokerAdapter(BrokerAdapter):
         self.square_off_calls: list[OrderResult] = []
         self._order_seq = 1000
         self.realized_pnl_override: Optional[float] = None
+        self.balance_override: Optional[float] = None
+
+    async def get_balance(self) -> Optional[float]:
+        return self.balance_override
 
     async def connect(self, credentials: dict) -> bool:
         self._connected = True

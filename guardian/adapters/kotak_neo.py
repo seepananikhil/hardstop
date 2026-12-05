@@ -262,6 +262,30 @@ class KotakNeoAdapter(BrokerAdapter):
         positions = await self.get_positions()
         return sum(p.unrealized_pnl + p.realized_pnl for p in positions)
 
+    async def get_balance(self) -> Optional[float]:
+        """Fetch available cash/margin balance from Kotak Neo limits endpoint."""
+        if not self._client or not self._connected:
+            return None
+        try:
+            resp = await self._client.post(
+                "/Orders/2.0/quick/user/limits",
+                headers=self._headers(),
+                data={"jData": json.dumps({"seg": "ALL", "exch": "ALL", "prod": "ALL"})},
+            )
+            if resp.status_code != 200:
+                return None
+            payload = resp.json()
+            if not isinstance(payload, dict):
+                return None
+            for key in ("Net", "net", "Cash", "cash", "AvailableMargin", "availableMargin"):
+                val = payload.get(key)
+                if val is not None and str(val).strip() != "":
+                    return float(val)
+            return None
+        except Exception as exc:
+            logger.debug("Kotak Neo get_balance failed: %s", exc)
+            return None
+
     async def cancel_all_open_orders(self) -> list[str]:
         if not self._client or not self._connected:
             return []

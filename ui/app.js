@@ -88,6 +88,22 @@ function applyStatus(data) {
     strip.className = "alert-strip";
   }
 
+  // Pre-fill saved non-secret account details & show saved placeholders for secrets
+  if (data.saved_config) {
+    const sc = data.saved_config;
+    const fillIfIdle = (id, val) => {
+      const el = document.getElementById(id);
+      if (el && !el.value && document.activeElement !== el && val) el.value = val;
+    };
+    fillIfIdle("consumer_key", sc.consumer_key);
+    fillIfIdle("kotak_mobile", sc.mobile);
+    fillIfIdle("kotak_ucc", sc.ucc);
+    fillIfIdle("tg_chat", sc.telegram_chat_id);
+    if (sc.has_mpin) document.getElementById("kotak_mpin").placeholder = "•••••• (saved)";
+    if (sc.has_totp_secret) document.getElementById("kotak_totp").placeholder = "•••••••• (saved)";
+    if (sc.has_telegram_token) document.getElementById("tg_token").placeholder = "•••••••• (saved)";
+  }
+
   // Hero KPI 1: Live Day MTM
   const mtmEl = document.getElementById("kpi-mtm");
   mtmEl.textContent = formatINR(data.current_mtm);

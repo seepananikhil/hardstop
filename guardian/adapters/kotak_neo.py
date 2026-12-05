@@ -107,7 +107,7 @@ class KotakNeoAdapter(BrokerAdapter):
                 if ucc:
                     totp_payload["ucc"] = ucc
 
-                async with httpx.AsyncClient(timeout=8.0) as auth_client:
+                async with httpx.AsyncClient(timeout=15.0) as auth_client:
                     totp_resp = await auth_client.post(
                         "https://mis.kotaksecurities.com/login/1.0/tradeApiLogin",
                         headers={
@@ -151,7 +151,7 @@ class KotakNeoAdapter(BrokerAdapter):
                         await self._client.aclose()
                         self._client = httpx.AsyncClient(base_url=self.base_url, timeout=6.0)
             except Exception as exc:
-                self.last_error = f"Kotak Neo TOTP login error: {exc}"
+                self.last_error = f"Kotak Neo TOTP login error: {repr(exc)}"
                 logger.warning(self.last_error)
                 self._connected = False
                 return False

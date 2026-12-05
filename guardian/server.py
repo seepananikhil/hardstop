@@ -190,6 +190,15 @@ class GuardianRuntime:
             "breached_at": snap.breached_at,
             "breach_reason": snap.breach_reason,
             "telegram_configured": bool(snap.telegram_bot_token and snap.telegram_chat_id),
+            "saved_config": {
+                "consumer_key": self.db.get_config("kotak_consumer_key"),
+                "mobile": self.db.get_config("kotak_mobile"),
+                "ucc": self.db.get_config("kotak_ucc"),
+                "has_mpin": bool(self.db.get_config("kotak_mpin")),
+                "has_totp_secret": bool(self.db.get_config("kotak_totp_secret")),
+                "telegram_chat_id": snap.telegram_chat_id,
+                "has_telegram_token": bool(snap.telegram_bot_token),
+            },
             "positions": [
                 {
                     "symbol": p.symbol,
@@ -269,7 +278,21 @@ def create_app(runtime: Optional[GuardianRuntime] = None) -> FastAPI:
         else:
             raise HTTPException(status_code=400, detail=f"Broker '{req.broker}' is not yet supported.")
 
-        ok = await adapter.connect(req.model_dump())
+        if broker_name == "kotak_neo":
+            req_dict = req.model_dump()
+            if not req_dict["consumer_key"]:
+                req_dict["consumer_key"] = rt.db.get_config("kotak_consumer_key")
+            if not req_dict["mobile"]:
+                req_dict["mobile"] = rt.db.get_config("kotak_mobile")
+            if not req_dict["ucc"]:
+                req_dict["ucc"] = rt.db.get_config("kotak_ucc")
+            if not req_dict["mpin"]:
+                req_dict["mpin"] = rt.db.get_config("kotak_mpin")
+            if not req_dict["totp"] and not req_dict["totp_secret"]:
+                req_dict["totp_secret"] = rt.db.get_config("kotak_totp_secret")
+            ok = await adapter.connect(req_dict)
+        else:
+            ok = await adapter.connect(req.model_dump())
         if not ok:
             detail = getattr(adapter, "last_error", "") or "Broker authentication failed. Check credentials."
             raise HTTPException(status_code=401, detail=detail)

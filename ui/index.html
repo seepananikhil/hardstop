@@ -491,7 +491,7 @@
               <label>SL Per Lot (Auto: Daily Limit ÷ Max Trades)</label>
               <div class="input-wrap">
                 <span class="input-prefix">₹</span>
-                <input id="sl_per_lot" class="has-prefix mono" type="number" min="1" step="50" value="300" />
+                <input id="sl_per_lot" class="has-prefix mono" type="number" min="1" step="50" value="300" oninput="markRulesDirty()" />
               </div>
             </div>
             <div class="form-group">
@@ -508,16 +508,16 @@
               </div>
               <div class="form-group">
                 <label>Max Lots / Trade (1 per ₹25k)</label>
-                <input id="max_lots_per_trade" class="mono" type="number" min="1" step="1" value="1" />
+                <input id="max_lots_per_trade" class="mono" type="number" min="1" step="1" value="1" oninput="markRulesDirty()" />
               </div>
             </div>
             <div class="toggle-row">
               <div><span>Don't let me edit during market hours</span><small>Auto-locks at 09:15 IST &amp; blocks edits until 15:30 IST</small></div>
-              <label class="switch"><input id="auto_lock_at_open" type="checkbox" checked /><span class="slider"></span></label>
+              <label class="switch"><input id="auto_lock_at_open" type="checkbox" checked onchange="markRulesDirty()" /><span class="slider"></span></label>
             </div>
             <div class="toggle-row">
               <div><span>Block Averaging Down</span><small>Auto-exit if adding to a losing trade</small></div>
-              <label class="switch"><input id="block_averaging_down" type="checkbox" checked /><span class="slider"></span></label>
+              <label class="switch"><input id="block_averaging_down" type="checkbox" checked onchange="markRulesDirty()" /><span class="slider"></span></label>
             </div>
             <div id="rules-actions" style="display:flex; gap:10px; margin-top:16px;">
               <button id="btn-save-rules" type="button" class="btn btn-primary" style="flex:1; justify-content:center;" onclick="saveRules()">Save Rules</button>
@@ -571,6 +571,6 @@
     </aside>
   </div>
 
-  <script src="/app.js?v=10"></script>
+  <script src="/app.js?v=11"></script>
 </body>
 </html>

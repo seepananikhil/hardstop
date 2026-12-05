@@ -387,51 +387,6 @@ async function autoSizeRules() {
   }
 }
 
-function openTradeModal() {
-  document.getElementById("ord-msg").textContent = "";
-  document.getElementById("trade-backdrop").classList.add("open");
-}
-
-function closeTradeModal() {
-  document.getElementById("trade-backdrop").classList.remove("open");
-}
-
-async function submitTradeOrder(side) {
-  const msg = document.getElementById("ord-msg");
-  msg.style.color = "var(--muted)";
-  msg.textContent = `Sending ${side} order...`;
-  try {
-    const lots = Math.max(1, Number(document.getElementById("ord_lots").value || 1));
-    const lotSize = Math.max(1, Number(document.getElementById("ord_lot_size").value || 75));
-    const payload = {
-      symbol: document.getElementById("ord_symbol").value.trim().toUpperCase(),
-      side: "BUY",
-      quantity: lots * lotSize,
-      lot_size: lotSize,
-      order_type: document.getElementById("ord_type").value,
-      price: Number(document.getElementById("ord_price").value || 0),
-    };
-    const res = await fetch("/api/trade/order", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const body = await res.json();
-    if (res.ok) {
-      msg.style.color = "var(--green)";
-      msg.textContent = `Order placed (${body.order_id || "OK"})`;
-      await fetchStatus();
-      setTimeout(closeTradeModal, 500);
-    } else {
-      msg.style.color = "var(--red)";
-      msg.textContent = `Blocked: ${body.detail}`;
-    }
-  } catch (err) {
-    msg.style.color = "var(--red)";
-    msg.textContent = `Error: ${err.message}`;
-  }
-}
-
 async function exitPosition(symbol) {
   await fetch("/api/trade/exit", {
     method: "POST",

@@ -468,10 +468,7 @@
       <section class="panel">
         <div class="panel-header">
           <div class="panel-title">Live Open Positions</div>
-          <div style="display:flex; align-items:center; gap:8px;">
-            <span id="pos-count" class="pill">0 open</span>
-            <button type="button" class="btn btn-primary" style="padding:4px 10px; font-size:0.74rem;" onclick="openTradeModal()">⚡ Buy Option</button>
-          </div>
+          <span id="pos-count" class="pill">0 open</span>
         </div>
         <div id="positions-container" class="panel-body">
           <div class="empty-state">
@@ -623,51 +620,12 @@
     </aside>
   </div>
 
-  <!-- Quick Trade Modal (Guarded Buy Only) -->
-  <div id="trade-backdrop" class="drawer-backdrop" style="justify-content:center; align-items:center;" onclick="if(event.target===this) closeTradeModal()">
-    <div style="background:var(--surface); border:1px solid var(--border-strong); border-radius:14px; width:420px; max-width:95vw; padding:20px; box-shadow:0 24px 60px rgba(0,0,0,0.55);">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid var(--border);">
-        <strong style="font-size:0.98rem; color:var(--heading);">⚡ Guarded Option Buy</strong>
-        <button type="button" class="btn btn-sec" style="padding:4px 9px;" onclick="closeTradeModal()">✕</button>
-      </div>
-      <div class="form-group">
-        <label>Option Trading Symbol (Kotak Neo `trdSym`)</label>
-        <input id="ord_symbol" class="mono" type="text" placeholder="e.g. NIFTY26D0925250CE" />
-      </div>
-      <div class="form-grid">
-        <div class="form-group">
-          <label>Lots (Default 1)</label>
-          <input id="ord_lots" class="mono" type="number" min="1" value="1" />
-        </div>
-        <div class="form-group">
-          <label>Lot Size (NIFTY 75 / SENSEX 20)</label>
-          <input id="ord_lot_size" class="mono" type="number" min="1" value="75" />
-        </div>
-      </div>
-      <div class="form-grid">
-        <div class="form-group">
-          <label>Order Type</label>
-          <select id="ord_type" style="background:var(--input-bg); border:1px solid var(--border); border-radius:8px; padding:8px 11px; color:var(--text); font-size:0.86rem;" onchange="document.getElementById('ord_price_wrap').style.display = this.value === 'LIMIT' ? 'flex' : 'none'">
-            <option value="MARKET">MARKET</option>
-            <option value="LIMIT">LIMIT</option>
-          </select>
-        </div>
-        <div id="ord_price_wrap" class="form-group" style="display:none;">
-          <label>Limit Price (₹)</label>
-          <input id="ord_price" class="mono" type="number" step="0.05" value="0" />
-        </div>
-      </div>
-      <button type="button" class="btn" style="width:100%; background:var(--green); color:#fff; justify-content:center; padding:10px; margin-top:6px;" onclick="submitTradeOrder('BUY')">🟢 BUY OPTION</button>
-      <div id="ord-msg" class="toast"></div>
-    </div>
-  </div>
-
   <!-- Floating Draggable Quick Scalp Widget (On Demand) -->
   <div id="scalp-widget" class="scalp-float">
     <div id="scalp-drag-handle" class="scalp-float-head">
       <span>⋮⋮ ⚡ Quick Scalp</span>
       <div style="display:flex; align-items:center; gap:6px;">
-        <span id="qs-spot-badge" class="mono" style="font-size:0.7rem; color:var(--muted); font-weight:500;">Spot: —</span>
+        <span id="qs-spot-badge" class="mono" style="font-size:0.7rem; color:var(--accent); font-weight:600;">Spot: —</span>
         <button type="button" class="btn btn-sec" style="padding:2px 8px; font-size:0.72rem;" onclick="toggleScalpWidget(false)">✕</button>
       </div>
     </div>
@@ -676,23 +634,32 @@
         <button id="qs-btn-nifty" type="button" class="active" onclick="setQsIndex('NIFTY')">NIFTY</button>
         <button id="qs-btn-sensex" type="button" onclick="setQsIndex('SENSEX')">SENSEX</button>
       </div>
-      <div style="display:grid; grid-template-columns:1.25fr 1.3fr 0.65fr; gap:6px; align-items:center;">
-        <select id="qs_expiry" class="clean-select"></select>
-        <div style="display:flex; align-items:center; gap:3px;">
-          <button type="button" class="btn btn-sec" style="padding:5px 7px; font-size:0.74rem;" onclick="stepQsStrike(-1)">-</button>
-          <input id="qs_strike" class="mono" type="number" value="25250" style="width:100%; background:var(--input-bg); border:1px solid var(--border); color:var(--text); border-radius:7px; padding:6px 4px; font-size:0.76rem; text-align:center;" />
-          <button type="button" class="btn btn-sec" style="padding:5px 7px; font-size:0.74rem;" onclick="stepQsStrike(1)">+</button>
+      <div style="display:grid; grid-template-columns:1.25fr 1.3fr 0.65fr; gap:6px; align-items:end;">
+        <div>
+          <div style="font-size:0.65rem; color:var(--muted); font-weight:700; text-transform:uppercase; margin-bottom:3px;">Expiry</div>
+          <select id="qs_expiry" class="clean-select"></select>
         </div>
-        <input id="qs_lots" class="mono" type="number" min="1" value="1" title="Default Lots" style="width:100%; background:var(--input-bg); border:1px solid var(--border); color:var(--text); border-radius:7px; padding:6px 4px; font-size:0.76rem; text-align:center;" />
+        <div>
+          <div style="font-size:0.65rem; color:var(--muted); font-weight:700; text-transform:uppercase; margin-bottom:3px;">Strike</div>
+          <div style="display:flex; align-items:center; gap:3px;">
+            <button type="button" class="btn btn-sec" style="padding:6px 8px; font-size:0.74rem;" onclick="stepQsStrike(-1)">-</button>
+            <input id="qs_strike" class="mono" type="number" value="25250" style="width:100%; background:var(--input-bg); border:1px solid var(--border); color:var(--text); border-radius:7px; padding:6px 4px; font-size:0.76rem; text-align:center;" />
+            <button type="button" class="btn btn-sec" style="padding:6px 8px; font-size:0.74rem;" onclick="stepQsStrike(1)">+</button>
+          </div>
+        </div>
+        <div>
+          <div style="font-size:0.65rem; color:var(--muted); font-weight:700; text-transform:uppercase; margin-bottom:3px;">Lots</div>
+          <input id="qs_lots" class="mono" type="number" min="1" value="1" title="Default Lots" style="width:100%; background:var(--input-bg); border:1px solid var(--border); color:var(--text); border-radius:7px; padding:6px 4px; font-size:0.76rem; text-align:center;" />
+        </div>
       </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <button type="button" class="btn" style="background:var(--green); color:#fff; justify-content:center; padding:8px;" onclick="submitQuickScalp('CE')">🟢 BUY CE</button>
-        <button type="button" class="btn" style="background:var(--red); color:#fff; justify-content:center; padding:8px;" onclick="submitQuickScalp('PE')">🔴 BUY PE</button>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:2px;">
+        <button type="button" class="btn" style="background:linear-gradient(135deg,#10b981,#059669); color:#fff; justify-content:center; padding:9px; box-shadow:0 4px 12px rgba(16,185,129,0.22);" onclick="submitQuickScalp('CE')">🟢 BUY CE</button>
+        <button type="button" class="btn" style="background:linear-gradient(135deg,#ef4444,#dc2626); color:#fff; justify-content:center; padding:9px; box-shadow:0 4px 12px rgba(239,68,68,0.22);" onclick="submitQuickScalp('PE')">🔴 BUY PE</button>
       </div>
       <div id="qs_msg" style="font-size:0.73rem; color:var(--muted); min-height:14px;"></div>
     </div>
   </div>
 
-  <script src="/app.js?v=17"></script>
+  <script src="/app.js?v=18"></script>
 </body>
 </html>

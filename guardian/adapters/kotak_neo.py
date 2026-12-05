@@ -59,6 +59,7 @@ class KotakNeoAdapter(BrokerAdapter):
         self.session_token = str(credentials.get("session_token", "")).strip()
         self.sid = str(credentials.get("sid", "")).strip()
         mobile = str(credentials.get("mobile", "")).strip()
+        ucc = str(credentials.get("ucc", "")).strip()
         mpin = str(credentials.get("mpin", "")).strip()
         totp = str(credentials.get("totp", "")).strip()
         if credentials.get("base_url"):
@@ -67,30 +68,43 @@ class KotakNeoAdapter(BrokerAdapter):
         if self._client is None:
             self._client = httpx.AsyncClient(base_url=self.base_url, timeout=6.0)
 
-        # Optional TOTP + MPIN login flow when session_token is not directly supplied
-        if not self.session_token and mobile and mpin and totp and self.access_token:
+        auth_header = f"Bearer {self.access_token}" if self.access_token else self.consumer_key
+
+        # Kotak Neo TOTP + MPIN login flow (uses consumer_key or access_token)
+        if not self.session_token and (mobile or ucc) and mpin and totp and auth_header:
             try:
-                login_resp = await self._client.post(
-                    "/login/1.0/login/v2/validate",
-                    headers={"Authorization": f"Bearer {self.access_token}", "Content-Type": "application/json"},
-                    json={"mobileNumber": mobile, "mpin": mpin},
+                totp_payload = {"totp": totp}
+                if mobile:
+                    totp_payload["mobileNumber"] = mobile
+                if ucc:
+                    totp_payload["ucc"] = ucc
+
+                totp_resp = await self._client.post(
+                    "/login/1.0/tradeApiLogin",
+                    headers={
+                        "Authorization": auth_header,
+                        "neo-fin-key": "neotradeapi",
+                        "Content-Type": "application/json",
+                    },
+                    json=totp_payload,
                 )
-                if login_resp.status_code == 200:
-                    data = login_resp.json().get("data", {})
+                if totp_resp.status_code == 200:
+                    data = totp_resp.json().get("data", {})
                     view_token = data.get("token", "")
                     view_sid = data.get("sid", "")
-                    totp_resp = await self._client.post(
-                        "/login/1.0/login/v2/session/2fa",
+                    val_resp = await self._client.post(
+                        "/login/1.0/tradeApiValidate",
                         headers={
-                            "Authorization": f"Bearer {self.access_token}",
+                            "Authorization": auth_header,
                             "Auth": view_token,
                             "Sid": view_sid,
+                            "neo-fin-key": "neotradeapi",
                             "Content-Type": "application/json",
                         },
-                        json={"totp": totp},
+                        json={"mpin": mpin},
                     )
-                    if totp_resp.status_code == 200:
-                        tdata = totp_resp.json().get("data", {})
+                    if val_resp.status_code == 200:
+                        tdata = val_resp.json().get("data", {})
                         self.session_token = str(tdata.get("token", "")).strip()
                         self.sid = str(tdata.get("sid", "")).strip()
             except Exception as exc:

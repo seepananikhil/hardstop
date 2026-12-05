@@ -526,17 +526,17 @@
             </div>
           </div>
 
-          <div class="form-grid">
-            <div class="form-group"><label>Consumer Key</label><input id="consumer_key" type="text" placeholder="Kotak Consumer Key" /></div>
-            <div class="form-group"><label>Access Token</label><input id="access_token" type="password" placeholder="OAuth Bearer Token" /></div>
-          </div>
-          <div class="form-grid">
-            <div class="form-group"><label>Mobile / UCC</label><input id="kotak_mobile" type="text" placeholder="+9198XXXXXXXX" /></div>
-            <div class="form-group"><label>MPIN</label><input id="kotak_mpin" type="password" placeholder="6-digit MPIN" /></div>
-          </div>
           <div class="form-group">
-            <label>TOTP (6-digit Authenticator Code)</label>
-            <input id="kotak_totp" class="mono" type="text" placeholder="123456" maxlength="6" />
+            <label>Consumer Key (API Key)</label>
+            <input id="consumer_key" type="text" placeholder="Kotak Neo Consumer Key" />
+          </div>
+          <div class="form-grid">
+            <div class="form-group"><label>Mobile Number</label><input id="kotak_mobile" type="text" placeholder="+9198XXXXXXXX" /></div>
+            <div class="form-group"><label>UCC (Client Code)</label><input id="kotak_ucc" type="text" placeholder="e.g. XXXXX" /></div>
+          </div>
+          <div class="form-grid">
+            <div class="form-group"><label>MPIN</label><input id="kotak_mpin" type="password" placeholder="6-digit MPIN" /></div>
+            <div class="form-group"><label>TOTP (6-digit)</label><input id="kotak_totp" class="mono" type="text" placeholder="123456" maxlength="6" /></div>
           </div>
 
           <button type="button" class="btn btn-primary" style="width:100%; justify-content:center; margin-bottom:18px;" onclick="connectBroker()">Connect Kotak Neo</button>

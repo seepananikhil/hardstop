@@ -216,8 +216,8 @@ async function connectBroker() {
   const payload = {
     broker: "kotak_neo",
     consumer_key: document.getElementById("consumer_key").value,
-    access_token: document.getElementById("access_token").value,
     mobile: document.getElementById("kotak_mobile").value,
+    ucc: document.getElementById("kotak_ucc").value,
     mpin: document.getElementById("kotak_mpin").value,
     totp: document.getElementById("kotak_totp").value,
   };

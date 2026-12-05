@@ -41,6 +41,7 @@ class BrokerConnectRequest(BaseModel):
     session_token: str = ""
     sid: str = ""
     mobile: str = ""
+    ucc: str = ""
     mpin: str = ""
     totp: str = ""
     base_url: str = "https://gw-napi.kotaksecurities.com"

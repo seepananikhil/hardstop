@@ -57,9 +57,9 @@ Open **`http://127.0.0.1:8765/`** in your browser.
 3. **Connect Inside HardStop**
    - Open `http://127.0.0.1:8765/` → click **⚙️ Rules & Broker** → **Broker & Telegram** tab.
    - Enter:
-     - **Consumer Key**
-     - **Access Token**
-     - **Mobile / UCC** (e.g. `+9198XXXXXXXX`)
+     - **Consumer Key** (API Key)
+     - **Mobile Number** (e.g. `+9198XXXXXXXX`)
+     - **UCC (Client Code)**
      - **MPIN** (your 6-digit Kotak Neo MPIN)
      - **TOTP** (current 6-digit code from your authenticator app)
    - Click **Connect Kotak Neo**.

@@ -54,7 +54,14 @@ class KotakNeoAdapter(BrokerAdapter):
         self.ws_url: str = "wss://mlhsm.kotaksecurities.com"
         self._connected: bool = False
         self.last_error: str = ""
+        self._path_prefix: str = "/Orders/2.0"
         self._client: Optional[httpx.AsyncClient] = None
+
+    def _ep(self, quick_path: str) -> str:
+        """Build endpoint path without duplicating /Orders/2.0 if base_url already includes it."""
+        if self.base_url.endswith("/Orders/2.0"):
+            return quick_path
+        return f"{self._path_prefix}{quick_path}"
         self._ws_task: Optional[asyncio.Task] = None
 
     def _headers(self) -> dict[str, str]:
@@ -161,9 +168,14 @@ class KotakNeoAdapter(BrokerAdapter):
             self._connected = False
             return False
 
-        # Verify session by fetching positions
+        # Verify session by fetching positions (auto-detect /Orders/2.0 prefix vs root)
         try:
-            resp = await self._client.get("/Orders/2.0/quick/user/positions", headers=self._headers())
+            resp = await self._client.get(self._ep("/quick/user/positions"), headers=self._headers())
+            if resp.status_code == 404 and self._path_prefix != "":
+                alt = await self._client.get("/quick/user/positions", headers=self._headers())
+                if alt.status_code != 404:
+                    self._path_prefix = ""
+                    resp = alt
             if resp.status_code in (200, 204):
                 self._connected = True
                 return True
@@ -190,7 +202,7 @@ class KotakNeoAdapter(BrokerAdapter):
         if not self._client or not self._connected:
             return []
         try:
-            resp = await self._client.get("/Orders/2.0/quick/user/positions", headers=self._headers())
+            resp = await self._client.get(self._ep("/quick/user/positions"), headers=self._headers())
             if resp.status_code != 200:
                 return []
             payload = resp.json()
@@ -233,7 +245,7 @@ class KotakNeoAdapter(BrokerAdapter):
         if not self._client or not self._connected:
             return []
         try:
-            resp = await self._client.get("/Orders/2.0/quick/user/orders", headers=self._headers())
+            resp = await self._client.get(self._ep("/quick/user/orders"), headers=self._headers())
             if resp.status_code != 200:
                 return []
             payload = resp.json()
@@ -268,11 +280,12 @@ class KotakNeoAdapter(BrokerAdapter):
             return None
         try:
             resp = await self._client.post(
-                "/Orders/2.0/quick/user/limits",
+                self._ep("/quick/user/limits"),
                 headers=self._headers(),
                 data={"jData": json.dumps({"seg": "ALL", "exch": "ALL", "prod": "ALL"})},
             )
             if resp.status_code != 200:
+                logger.warning("Kotak Neo get_balance status %s: %s", resp.status_code, resp.text[:200])
                 return None
             payload = resp.json()
             if not isinstance(payload, dict):
@@ -298,7 +311,7 @@ class KotakNeoAdapter(BrokerAdapter):
             if order.status in {"OPEN", "PENDING", "TRIGGER PENDING", "AFTER MARKET ORDER REQ RECEIVED"}:
                 try:
                     resp = await self._client.post(
-                        "/Orders/2.0/quick/order/cancel",
+                        self._ep("/quick/order/cancel"),
                         headers=self._headers(),
                         data={"jData": json.dumps({"on": order.order_id, "am": "NO"})},
                     )
@@ -333,7 +346,7 @@ class KotakNeoAdapter(BrokerAdapter):
         }
         try:
             resp = await self._client.post(
-                "/Orders/2.0/quick/order/rule/ms/place",
+                self._ep("/quick/order/rule/ms/place"),
                 headers=self._headers(),
                 data={"jData": json.dumps(jdata)},
             )

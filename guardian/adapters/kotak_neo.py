@@ -277,10 +277,14 @@ class KotakNeoAdapter(BrokerAdapter):
             payload = resp.json()
             if not isinstance(payload, dict):
                 return None
-            for key in ("Net", "net", "Cash", "cash", "AvailableMargin", "availableMargin"):
-                val = payload.get(key)
-                if val is not None and str(val).strip() != "":
-                    return float(val)
+            sources = [payload]
+            if isinstance(payload.get("data"), dict):
+                sources.insert(0, payload["data"])
+            for src in sources:
+                for key in ("Net", "net", "Cash", "cash", "AvailableMargin", "availableMargin", "MarginAvailable"):
+                    val = src.get(key)
+                    if val is not None and str(val).strip() != "":
+                        return float(val)
             return None
         except Exception as exc:
             logger.debug("Kotak Neo get_balance failed: %s", exc)

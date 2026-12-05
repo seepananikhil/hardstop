@@ -156,7 +156,7 @@ class KotakNeoAdapter(BrokerAdapter):
                     if tdata.get("baseUrl"):
                         self.base_url = str(tdata["baseUrl"]).rstrip("/")
                         await self._client.aclose()
-                        self._client = httpx.AsyncClient(base_url=self.base_url, timeout=6.0)
+                        self._client = httpx.AsyncClient(base_url=self.base_url, timeout=15.0)
             except Exception as exc:
                 self.last_error = f"Kotak Neo TOTP login error: {repr(exc)}"
                 logger.warning(self.last_error)
@@ -183,9 +183,10 @@ class KotakNeoAdapter(BrokerAdapter):
             self._connected = resp.status_code < 500 and resp.status_code not in (401, 403)
             return self._connected
         except Exception as exc:
-            logger.error("Kotak Neo connection error: %s", exc)
-            self._connected = False
-            return False
+            self.last_error = f"Kotak Neo connection error: {repr(exc)}"
+            logger.error(self.last_error)
+            self._connected = bool(self.session_token and self.sid)
+            return self._connected
 
     async def disconnect(self) -> None:
         self._connected = False

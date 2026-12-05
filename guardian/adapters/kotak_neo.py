@@ -64,13 +64,16 @@ class KotakNeoAdapter(BrokerAdapter):
             return quick_path
         return f"{self._path_prefix}{quick_path}"
 
-    def _headers(self) -> dict[str, str]:
+    def _headers(self, form: bool = False) -> dict[str, str]:
         headers = {
             "Accept": "application/json",
-            "Content-Type": "application/json",
         }
+        if not form:
+            headers["Content-Type"] = "application/json"
         if self.access_token:
             headers["Authorization"] = f"Bearer {self.access_token}"
+        elif self.consumer_key:
+            headers["Authorization"] = self.consumer_key
         if self.session_token:
             headers["Auth"] = self.session_token
         if self.sid:
@@ -282,7 +285,7 @@ class KotakNeoAdapter(BrokerAdapter):
         try:
             resp = await self._client.post(
                 self._ep("/quick/user/limits"),
-                headers=self._headers(),
+                headers=self._headers(form=True),
                 data={"jData": json.dumps({"seg": "ALL", "exch": "ALL", "prod": "ALL"})},
             )
             if resp.status_code != 200:
@@ -292,13 +295,17 @@ class KotakNeoAdapter(BrokerAdapter):
             if not isinstance(payload, dict):
                 return None
             sources = [payload]
-            if isinstance(payload.get("data"), dict):
-                sources.insert(0, payload["data"])
+            data_field = payload.get("data")
+            if isinstance(data_field, dict):
+                sources.insert(0, data_field)
+            elif isinstance(data_field, list) and data_field and isinstance(data_field[0], dict):
+                sources.insert(0, data_field[0])
             for src in sources:
-                for key in ("Net", "net", "Cash", "cash", "AvailableMargin", "availableMargin", "MarginAvailable"):
+                for key in ("Net", "net", "Cash", "cash", "AvailableMargin", "availableMargin", "MarginAvailable", "CollateralValue"):
                     val = src.get(key)
                     if val is not None and str(val).strip() != "":
                         return float(val)
+            logger.warning("Kotak Neo get_balance keys not found in: %s", str(payload)[:300])
             return None
         except Exception as exc:
             logger.debug("Kotak Neo get_balance failed: %s", exc)
@@ -313,7 +320,7 @@ class KotakNeoAdapter(BrokerAdapter):
                 try:
                     resp = await self._client.post(
                         self._ep("/quick/order/cancel"),
-                        headers=self._headers(),
+                        headers=self._headers(form=True),
                         data={"jData": json.dumps({"on": order.order_id, "am": "NO"})},
                     )
                     if resp.status_code == 200:
@@ -348,7 +355,7 @@ class KotakNeoAdapter(BrokerAdapter):
         try:
             resp = await self._client.post(
                 self._ep("/quick/order/rule/ms/place"),
-                headers=self._headers(),
+                headers=self._headers(form=True),
                 data={"jData": json.dumps(jdata)},
             )
             data = resp.json() if resp.status_code == 200 else {}
